@@ -30,12 +30,16 @@ const save = () => { try { localStorage.setItem(STORE, JSON.stringify(state)); }
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fmt = (n) => Number(n).toLocaleString(getLang() === 'zh' ? 'zh-CN' : 'en-CA');
+// Intl formatters are costly to build, so make each one once per language.
+const NUM_FMT = { zh: new Intl.NumberFormat('zh-CN'), en: new Intl.NumberFormat('en-CA') };
+const DATE_EN = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: 'short', day: 'numeric' });
+const SHORT_EN = new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric', year: '2-digit' });
+const fmt = (n) => (getLang() === 'zh' ? NUM_FMT.zh : NUM_FMT.en).format(Number(n));
 const fmtDate = (iso) => {
   const d = new Date(iso + 'T12:00:00');
   return getLang() === 'zh'
     ? `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`
-    : d.toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' });
+    : DATE_EN.format(d);
 };
 
 const CLB_OPTIONS = () => [
@@ -336,7 +340,7 @@ const addDays = (iso, days) => new Date(Date.parse(iso + 'T12:00:00Z') + days * 
 const fmtShort = (iso) => {
   const d = new Date(iso + 'T12:00:00');
   return getLang() === 'zh' ? `${d.getFullYear() % 100}年${d.getMonth() + 1}月${d.getDate()}日`
-    : d.toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: '2-digit' });
+    : SHORT_EN.format(d);
 };
 
 function drawItem(key, title, latest, chip = '') {
@@ -435,7 +439,9 @@ function renderCrsExtras(result, s) {
   const pnpCard = s.pnp
     ? `<p class="muted">${esc(t('pnpAlready'))}</p>`
     : `<p>${esc(t('pnpProjectionText'))}</p><div class="big-num accent">${fmt(result.totalWithPnp)}</div>`;
-  const draws = EE_LATEST.map((d) => drawItem(`ee:${d.type}`, t('draw_' + d.type), { date: d.date, size: d.size, value: d.crs },
+  // CEC goes first; the other draw types keep their newest-first order.
+  const eeOrder = [...EE_LATEST.filter((d) => d.type === 'cec'), ...EE_LATEST.filter((d) => d.type !== 'cec')];
+  const draws = eeOrder.map((d) => drawItem(`ee:${d.type}`, t('draw_' + d.type), { date: d.date, size: d.size, value: d.crs },
     eeChip(d.type, s, result))).join('');
   return `
     <h3 class="sub-title">${esc(t('pnpProjection'))}</h3>
@@ -547,7 +553,7 @@ function fillGauge(animate) {
 
 function renderHome() {
   const owpLast = OWP_DRAWS.find((d) => d.type === 'general');
-  const homeRows = ['researchers', 'cec', 'pnp'].map((type) => {
+  const homeRows = ['cec', 'researchers', 'pnp'].map((type) => {
     const d = EE_LATEST.find((x) => x.type === type);
     return d ? drawItem(`ee:${type}`, `EE · ${t('draw_' + type)}`, { date: d.date, size: d.size, value: d.crs }) : '';
   }).join('') + drawItem('owp:general:0-3', `OINP OWP · ${t('draw_general')}`, { date: owpLast.date, size: owpLast.size, value: owpLast.score });
@@ -704,7 +710,17 @@ function onFieldChange(key, id, value) {
   }
   save();
   applyVisibility(CALCS[key], s);
-  updateResults(key);
+  scheduleResults(key);
+}
+
+// Fast typing or dragging can fire several changes in one frame; rebuild the results once per frame.
+let resultsFrame = 0;
+function scheduleResults(key) {
+  if (resultsFrame) return;
+  resultsFrame = requestAnimationFrame(() => {
+    resultsFrame = 0;
+    if (routeKey() === key) updateResults(key);
+  });
 }
 
 function syncSelect(id, value) {
