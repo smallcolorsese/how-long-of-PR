@@ -19,6 +19,20 @@
       } catch (e) {}
     })();
   </script>
+  <script>
+    // Vercel Web Analytics (plain-HTML setup: https://vercel.com/docs/analytics/quickstart).
+    // /_vercel/insights/ only exists on Vercel deployments, so skip the script on
+    // GitHub Pages and local servers instead of requesting a missing file.
+    (function () {
+      var h = location.hostname;
+      if (!h || h === 'localhost' || h === '127.0.0.1' || /\.github\.io$/.test(h)) return;
+      window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+      var s = document.createElement('script');
+      s.defer = true;
+      s.src = '/_vercel/insights/script.js';
+      document.head.appendChild(s);
+    })();
+  </script>
   <script type="module" src="js/app.js"></script>
   <!-- Fetch every module at once instead of waiting for app.js to name them. -->
   <link rel="modulepreload" href="js/i18n.js">
