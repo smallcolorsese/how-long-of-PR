@@ -11,8 +11,8 @@ const STORE = 'prroad.state.v1';
 const DEFAULTS = {
   crs: {
     hasSpouse: false, age: 29, education: 'bachelor',
-    firstLangType: 'en', firstLang: [7, 7, 7, 7],
-    hasSecond: false, secondLang: [3, 3, 3, 3],
+    hasEnglish: true, englishClb: [7, 7, 7, 7],
+    hasFrench: false, frenchClb: [3, 3, 3, 3],
     canadianWorkYears: 0, highWageExp: 'none', jobOffer: 'none',
     foreignWorkYears: 0, certificateOfQualification: false,
     spouseEducation: 'bachelor', spouseLang: [3, 3, 3, 3], spouseWork: 0,
@@ -67,11 +67,11 @@ const opts = (values, prefix) => () => values.map((v) => ({ v, label: t(prefix +
 /* Calculator definitions                                              */
 /* ------------------------------------------------------------------ */
 
-function crsInput(s) {
-  const first = s.firstLang;
-  const second = s.hasSecond ? s.secondLang : null;
-  const english = s.firstLangType === 'en' ? first : second;
-  const french = s.firstLangType === 'fr' ? first : second;
+function crsInput(s, firstIsFrench) {
+  const english = s.hasEnglish ? s.englishClb : null;
+  const french = s.hasFrench ? s.frenchClb : null;
+  const first = (firstIsFrench ? french : english) || [0, 0, 0, 0];
+  const second = firstIsFrench ? english : french;
   return {
     hasSpouse: s.hasSpouse, age: s.age, education: s.education,
     firstLang: first, secondLang: second,
@@ -81,6 +81,15 @@ function crsInput(s) {
     sibling: s.sibling, englishClb: english, frenchNclc: french,
     canadianEducation: s.canadianEducation, pnp: s.pnp,
   };
+}
+
+// With both English and French results, use whichever language as first official language gives the higher score.
+function computeCrs(s) {
+  if (s.hasEnglish && !s.hasFrench) return scoreCRS(crsInput(s, false));
+  if (s.hasFrench && !s.hasEnglish) return scoreCRS(crsInput(s, true));
+  const en = scoreCRS(crsInput(s, false));
+  const fr = scoreCRS(crsInput(s, true));
+  return fr.total > en.total ? fr : en;
 }
 
 function owpInput(s) {
@@ -105,10 +114,10 @@ const CALCS = {
       },
       {
         title: 'secLanguage', hint: 'clbHint', fields: [
-          { id: 'firstLangType', type: 'segmented', label: 'firstLangType', options: () => [{ v: 'en', label: t('english') }, { v: 'fr', label: t('french') }] },
-          { id: 'firstLang', type: 'clb4', label: 'firstLang' },
-          { id: 'hasSecond', type: 'switch', label: 'hasSecondLang' },
-          { id: 'secondLang', type: 'clb4', label: 'secondLang', visible: (s) => s.hasSecond },
+          { id: 'hasEnglish', type: 'switch', label: 'hasEnglish' },
+          { id: 'englishClb', type: 'clb4', label: 'englishScores', visible: (s) => s.hasEnglish },
+          { id: 'hasFrench', type: 'switch', label: 'hasFrench', hint: 'langAutoHint' },
+          { id: 'frenchClb', type: 'clb4', label: 'frenchScores', visible: (s) => s.hasFrench },
         ],
       },
       {
@@ -135,7 +144,7 @@ const CALCS = {
         ],
       },
     ],
-    compute: (s) => scoreCRS(crsInput(s)),
+    compute: computeCrs,
     extras: renderCrsExtras,
   },
   owp: {
@@ -144,7 +153,7 @@ const CALCS = {
     sections: [
       {
         title: 'secOffer', fields: [
-          { id: 'physician', type: 'switch', label: 'physician' },
+          { id: 'physician', type: 'switch', label: 'physician', hint: 'physicianHint' },
           { id: 'noc', type: 'noc', label: 'noc', hint: 'nocHint' },
           { id: 'teer', type: 'select', label: 'teer', options: () => [0, 1, 2, 3, 4, 5].map((v) => ({ v, label: `TEER ${v}` })), num: true },
           { id: 'category', type: 'select', label: 'category', options: () => [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((v) => ({ v, label: t('cat' + v) })), num: true },
@@ -167,7 +176,7 @@ const CALCS = {
         ],
       },
       {
-        title: 'secOwpLang', fields: [
+        title: 'secOwpLang', hint: 'owpLangHint', fields: [
           { id: 'englishClb', type: 'select', label: 'englishClb', options: () => [{ v: 'none', label: t('noTest') }, ...CLB_OPTIONS()] },
           { id: 'frenchClb', type: 'select', label: 'frenchClb', options: () => [{ v: 'none', label: t('noTest') }, ...CLB_OPTIONS()] },
         ],
@@ -351,6 +360,7 @@ function footerHtml() {
 function renderHome() {
   const crsLast = EE_DRAWS.find((d) => d.type === 'pnp');
   const cecLast = EE_DRAWS.find((d) => d.type === 'cec');
+  const resLast = EE_DRAWS.find((d) => d.type === 'researchers');
   const owpLast = OWP_DRAWS.find((d) => d.type === 'general');
   $('#app').innerHTML = `
     ${heroHtml(t('appName'), t('appTagline'))}
@@ -371,6 +381,7 @@ function renderHome() {
       </div>
       <h2 class="group-title">${esc(t('latestCutoffs'))}</h2>
       <div class="card list">
+        <div class="draw-row"><div><div class="draw-name">EE · ${esc(t('draw_researchers'))}</div><div class="draw-meta">${esc(fmtDate(resLast.date))} · ${fmt(resLast.size)}</div></div><div class="draw-score">${fmt(resLast.crs)}</div></div>
         <div class="draw-row"><div><div class="draw-name">EE · ${esc(t('draw_cec'))}</div><div class="draw-meta">${esc(fmtDate(cecLast.date))}</div></div><div class="draw-score">${fmt(cecLast.crs)}</div></div>
         <div class="draw-row"><div><div class="draw-name">EE · ${esc(t('draw_pnp'))}</div><div class="draw-meta">${esc(fmtDate(crsLast.date))}</div></div><div class="draw-score">${fmt(crsLast.crs)}</div></div>
         <div class="draw-row"><div><div class="draw-name">OINP OWP · ${esc(t('draw_general'))}</div><div class="draw-meta">${esc(fmtDate(owpLast.date))}</div></div><div class="draw-score">${fmt(owpLast.score)}</div></div>

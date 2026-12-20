@@ -90,3 +90,18 @@ test('OWP physician ignores wage', () => {
   assert.equal(r.sections[0].items[2].points, 0);
   assert.equal(r.sections[0].items[3].points, 12);
 });
+
+test('CRS work-length points match the official table', () => {
+  const single = [0, 40, 53, 64, 72, 80];
+  const spouse = [0, 35, 46, 56, 63, 70];
+  for (let y = 0; y <= 5; y++) {
+    assert.equal(scoreCRS({ ...base, canadianWorkYears: y }).sections[0].items[4].points, single[y]);
+    assert.equal(scoreCRS({ ...base, hasSpouse: true, spouse: { education: 'none', lang: [0, 0, 0, 0], canadianWorkYears: 0 }, canadianWorkYears: y }).sections[0].items[4].points, spouse[y]);
+  }
+});
+
+test('OWP uses the higher of English and French', () => {
+  const r = scoreOWP({ teer: 1, category: 2, englishClb: 6, frenchClb: 9, region: 'toronto' });
+  assert.equal(r.sections[2].items[0].points, 15);
+  assert.equal(r.sections[2].items[1].points, 10);
+});
