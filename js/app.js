@@ -1,5 +1,5 @@
 import { t, setLang, getLang } from './i18n.js';
-import { scoreCRS, scoreOWP, parseNoc, EDU_LEVELS, OWP_EDU, OWP_REGIONS } from './scoring.js';
+import { scoreCRS, scoreOWP, parseNoc, crsAgePoints, EDU_LEVELS, OWP_EDU, OWP_REGIONS } from './scoring.js';
 import { OWP_DRAWS, SOURCES, DATA_UPDATED } from './data.js';
 import { EE_HISTORY, EE_HISTORY_LATEST } from './ee-history.js';
 import { DEFAULTS, sanitize } from './state.js';
@@ -117,7 +117,7 @@ const CALCS = {
       {
         title: 'secBasic', fields: [
           { id: 'hasSpouse', type: 'switch', label: 'hasSpouse', hint: 'hasSpouseHint' },
-          { id: 'age', type: 'number', label: 'age', unit: 'ageUnit', min: 16, max: 70 },
+          { id: 'age', type: 'age', label: 'age', unit: 'ageUnit', min: 16, max: 70 },
           { id: 'education', type: 'select', label: 'education', options: opts(EDU_LEVELS, 'edu_') },
         ],
       },
@@ -237,6 +237,32 @@ function renderField(f, s) {
         <div class="row-error" id="err-${f.id}" hidden>${esc(t('numRange').replace('{min}', fmt(f.min)).replace('{max}', fmt(f.max)))}</div></div>
         <span class="num-wrap"><input type="number" inputmode="decimal" ${attrs} value="${esc(v)}" min="${f.min}" max="${f.max}" step="${f.step || 1}" aria-describedby="err-${f.id}">
         <span class="unit">${esc(t(f.unit))}</span></span></label>`;
+    case 'age': {
+      // Desktop: round − / + stepper. Phone (under 768px): the same number on top, a snapping ruler below.
+      // Both edit one value; the number itself can always be typed.
+      const ticks = [];
+      for (let a = f.min; a <= f.max; a++) {
+        ticks.push(`<span class="age-tick${a % 5 === 0 ? ' five' : ''}${crsAgePoints(a, false) ? ' pts' : ''}" data-age-tick="${a}"><b>${a}</b><i></i></span>`);
+      }
+      const minus = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg>';
+      const plus = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg>';
+      return `<div class="row row-age" data-row="${f.id}" data-age="${f.id}" data-min="${f.min}" data-max="${f.max}">
+        <div class="row-text"><div class="row-label" id="lbl-${f.id}">${esc(labelOf(f, s))}</div>
+          <div class="row-hint"><span class="chip ok age-pts" data-age-pts></span></div>
+          <div class="row-error" id="err-${f.id}" hidden>${esc(t('numRange').replace('{min}', fmt(f.min)).replace('{max}', fmt(f.max)))}</div></div>
+        <div class="age-stepper" role="group" aria-labelledby="lbl-${f.id}">
+          <button type="button" class="age-btn" data-age-step="-1" aria-label="${esc(t('ageMinus'))}">${minus}</button>
+          <label class="age-value"><input type="text" inputmode="numeric" maxlength="2" autocomplete="off" class="age-input" data-age-input
+            role="spinbutton" aria-labelledby="lbl-${f.id}" aria-describedby="err-${f.id}" aria-valuemin="${f.min}" aria-valuemax="${f.max}" value="${esc(v)}">
+            <span class="unit">${esc(t(f.unit))}</span></label>
+          <button type="button" class="age-btn" data-age-step="1" aria-label="${esc(t('agePlus'))}">${plus}</button>
+        </div>
+        <div class="age-ruler-box">
+          <div class="age-ruler" tabindex="0" role="slider" aria-labelledby="lbl-${f.id}" aria-valuemin="${f.min}" aria-valuemax="${f.max}" data-age-ruler>${ticks.join('')}</div>
+          <span class="age-ruler-mark" aria-hidden="true"></span>
+        </div>
+      </div>`;
+    }
     case 'noc':
       return `<label class="row row-number" data-row="${f.id}">${head}
         <span class="num-wrap"><input type="text" inputmode="numeric" maxlength="5" placeholder="21232" ${attrs} value="${esc(v)}"></span></label>`;
@@ -651,6 +677,7 @@ function renderCalc(key) {
   // Enter in a field must not submit (and reload) the page. Kept out of the markup so the CSP needs no inline handlers.
   $('#calcForm').addEventListener('submit', (e) => e.preventDefault());
   applyVisibility(def, s);
+  initAgeControls(key);
   updateResults(key);
   $('#scorebar').hidden = false;
 }
@@ -769,6 +796,7 @@ function onFieldChange(key, id, value) {
     }
   }
   save();
+  if (id === 'hasSpouse') paintAge(key);
   applyVisibility(CALCS[key], s);
   scheduleResults(key);
 }
@@ -789,6 +817,131 @@ function syncSelect(id, value) {
   sel.value = String(value);
   const text = sel.closest('.row').querySelector('.row-value-text');
   if (text) text.textContent = sel.options[sel.selectedIndex]?.text || '';
+}
+
+/* ------------------------------------------------------------------ */
+/* Age control: desktop stepper + phone ruler                          */
+/* ------------------------------------------------------------------ */
+
+const AGE_TICK = 44; // px per year on the ruler; matches .age-tick width
+let ageRulerObserver = null;
+
+const ageRow = () => $('[data-age]');
+
+// Paint the age control for the current value. `from` names the part that moved,
+// so it is not written back while the person is using it.
+function paintAge(key, from) {
+  const row = ageRow();
+  if (!row) return;
+  const s = state[key];
+  const id = row.dataset.age;
+  const age = s[id];
+  const min = Number(row.dataset.min);
+  const max = Number(row.dataset.max);
+  const pts = crsAgePoints(age, s.hasSpouse);
+  const valueText = t('ageValueText').replace('{age}', fmt(age)).replace('{pts}', fmt(pts));
+
+  const input = row.querySelector('[data-age-input]');
+  if (from !== 'input') {
+    input.value = String(age);
+    input.classList.remove('invalid');
+    input.setAttribute('aria-invalid', 'false');
+    row.querySelector(`#err-${id}`).hidden = true;
+  }
+  input.setAttribute('aria-valuenow', String(age));
+  input.setAttribute('aria-valuetext', valueText);
+
+  const chip = row.querySelector('[data-age-pts]');
+  chip.textContent = t('agePtsChip').replace('{n}', fmt(pts));
+  chip.classList.toggle('ok', pts > 0);
+  chip.classList.toggle('muted', pts === 0);
+
+  row.querySelectorAll('[data-age-step]').forEach((b) => {
+    const atEnd = Number(b.dataset.ageStep) < 0 ? age <= min : age >= max;
+    // aria-disabled, not disabled: a disabled button would drop keyboard focus at the end of the range.
+    b.setAttribute('aria-disabled', String(atEnd));
+  });
+
+  const ruler = row.querySelector('[data-age-ruler]');
+  ruler.setAttribute('aria-valuenow', String(age));
+  ruler.setAttribute('aria-valuetext', valueText);
+  row.querySelector('.age-tick.on')?.classList.remove('on');
+  row.querySelector(`[data-age-tick="${age}"]`)?.classList.add('on');
+  if (from !== 'ruler' && ruler.clientWidth) ruler.scrollLeft = (age - min) * AGE_TICK;
+}
+
+function setAge(key, value, from) {
+  const row = ageRow();
+  if (!row) return;
+  const min = Number(row.dataset.min);
+  const max = Number(row.dataset.max);
+  const age = Math.max(min, Math.min(max, Math.round(value)));
+  if (age !== state[key][row.dataset.age]) onFieldChange(key, row.dataset.age, age);
+  paintAge(key, from);
+}
+
+function initAgeControls(key) {
+  ageRulerObserver?.disconnect();
+  ageRulerObserver = null;
+  const row = ageRow();
+  if (!row) return;
+  paintAge(key);
+  const ruler = row.querySelector('[data-age-ruler]');
+  const min = Number(row.dataset.min);
+
+  // The ruler is hidden on desktop. When it shows (first paint on a phone, or a window narrowed), centre it on the value.
+  ageRulerObserver = new ResizeObserver(() => {
+    if (ruler.clientWidth) ruler.scrollLeft = (state[key][row.dataset.age] - min) * AGE_TICK;
+  });
+  ageRulerObserver.observe(ruler);
+
+  let drag = null;
+  ruler.addEventListener('scroll', () => {
+    if (drag) return;
+    const a = min + Math.round(ruler.scrollLeft / AGE_TICK);
+    if (a !== state[key][row.dataset.age]) setAge(key, a, 'ruler');
+  }, { passive: true });
+
+  // Mouse drag (touch and trackpads scroll natively).
+  ruler.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    drag = { x: e.clientX, left: ruler.scrollLeft, moved: false };
+    ruler.classList.add('dragging');
+    ruler.setPointerCapture(e.pointerId);
+  });
+  ruler.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    if (Math.abs(e.clientX - drag.x) > 3) drag.moved = true;
+    ruler.scrollLeft = drag.left - (e.clientX - drag.x);
+  });
+  const endDrag = () => {
+    if (!drag) return;
+    const moved = drag.moved;
+    drag = null;
+    ruler.classList.remove('dragging');
+    if (moved) setAge(key, min + Math.round(ruler.scrollLeft / AGE_TICK));
+  };
+  ruler.addEventListener('pointerup', endDrag);
+  ruler.addEventListener('pointercancel', endDrag);
+  ruler.addEventListener('click', (e) => {
+    const tick = e.target.closest('[data-age-tick]');
+    if (tick) setAge(key, Number(tick.dataset.ageTick));
+  });
+}
+
+// Arrow keys ±1, Page Up/Down ±5, Home/End to the ends. Returns true when the key was used.
+function ageKey(e, key) {
+  const row = ageRow();
+  const age = state[key][row.dataset.age];
+  const steps = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 5, PageDown: -5 };
+  let next;
+  if (e.key in steps) next = age + steps[e.key];
+  else if (e.key === 'Home') next = Number(row.dataset.min);
+  else if (e.key === 'End') next = Number(row.dataset.max);
+  else return false;
+  e.preventDefault();
+  setAge(key, next);
+  return true;
 }
 
 function bindEvents() {
@@ -815,7 +968,18 @@ function bindEvents() {
     const key = routeKey();
     if (key === 'home') return;
     const el = e.target;
-    if (el.matches('input[type="number"][data-field]')) {
+    if (el.matches('[data-age-input]')) {
+      // Typing: apply as soon as the number is in range; otherwise flag it and keep the last valid age.
+      el.value = el.value.replace(/\D/g, '').slice(0, 2);
+      const row = ageRow();
+      const n = Number(el.value);
+      const valid = el.value !== '' && n >= Number(row.dataset.min) && n <= Number(row.dataset.max);
+      // A single digit is still being typed; only flag it once the field is left.
+      if (valid) setAge(key, n, 'input');
+      el.classList.toggle('invalid', !valid && el.value.length > 1);
+      el.setAttribute('aria-invalid', String(!valid && el.value.length > 1));
+      $(`#err-${row.dataset.age}`).hidden = valid || el.value.length < 2;
+    } else if (el.matches('input[type="number"][data-field]')) {
       // Out-of-range or empty input is flagged and not applied; the score keeps the last valid value.
       const n = Number(el.value);
       const valid = el.value !== '' && Number.isFinite(n) && n >= Number(el.min) && n <= Number(el.max);
@@ -846,8 +1010,47 @@ function bindEvents() {
     }
   });
 
+  // Age stepper: a press steps once, holding repeats. Keyboard presses arrive as clicks with detail 0.
+  let repeatDelay = 0;
+  let repeatTimer = 0;
+  const stopRepeat = () => { clearTimeout(repeatDelay); clearInterval(repeatTimer); };
+  const stepAge = (btn) => {
+    if (btn.getAttribute('aria-disabled') === 'true') { stopRepeat(); return; }
+    const key = routeKey();
+    setAge(key, state[key][ageRow().dataset.age] + Number(btn.dataset.ageStep));
+  };
+  app.addEventListener('pointerdown', (e) => {
+    const btn = e.target.closest('[data-age-step]');
+    if (!btn || e.button !== 0) return;
+    stepAge(btn);
+    repeatDelay = setTimeout(() => { repeatTimer = setInterval(() => stepAge(btn), 80); }, 420);
+  });
+  ['pointerup', 'pointercancel', 'pointerout'].forEach((type) => app.addEventListener(type, (e) => {
+    if (type !== 'pointerout' || e.target.closest('[data-age-step]')) stopRepeat();
+  }));
+  app.addEventListener('contextmenu', (e) => { if (e.target.closest('[data-age-step]')) e.preventDefault(); });
+
+  app.addEventListener('keydown', (e) => {
+    const key = routeKey();
+    if (key === 'home') return;
+    if (e.target.matches('[data-age-ruler]')) ageKey(e, key);
+    else if (e.target.matches('[data-age-input]')) {
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'PageUp' || e.key === 'PageDown') ageKey(e, key);
+      else if (e.key === 'Enter') e.target.blur();
+    }
+  });
+  // Leaving the number with something unusable in it puts back the last valid age.
+  app.addEventListener('focusout', (e) => {
+    if (e.target.matches('[data-age-input]')) paintAge(routeKey());
+  });
+  app.addEventListener('focusin', (e) => {
+    if (e.target.matches('[data-age-input]')) e.target.select();
+  });
+
   app.addEventListener('click', (e) => {
     const key = routeKey();
+    const ageBtn = e.target.closest('[data-age-step]');
+    if (ageBtn && e.detail === 0) stepAge(ageBtn);
     const seg = e.target.closest('[data-seg]');
     if (seg && key !== 'home') {
       const group = seg.parentElement;

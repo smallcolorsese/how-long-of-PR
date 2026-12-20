@@ -16,6 +16,12 @@ const CRS_AGE = {
   40: [45, 50], 41: [35, 39], 42: [25, 28], 43: [15, 17], 44: [5, 6],
 };
 
+/** CRS age points: 0 at 17 or younger and at 45 or older. */
+export function crsAgePoints(age, hasSpouse) {
+  const a = Math.floor(Number(age) || 0);
+  return a <= 17 || a >= 45 ? 0 : CRS_AGE[a][hasSpouse ? 0 : 1];
+}
+
 // Education levels shared by the applicant and spouse.
 export const EDU_LEVELS = [
   'none',        // less than secondary
@@ -104,8 +110,7 @@ export function scoreCRS(p) {
   const s = !!p.hasSpouse;
   const col = s ? 0 : 1;
 
-  const age = Math.floor(Number(p.age) || 0);
-  const agePts = age <= 17 ? 0 : age >= 45 ? 0 : CRS_AGE[age][col];
+  const agePts = crsAgePoints(p.age, s);
   const eduPts = (CRS_EDU[p.education] || [0, 0])[col];
 
   const first = (p.firstLang || [0, 0, 0, 0]).map(Number);
