@@ -636,7 +636,14 @@ function updateResults(key) {
   lastTotals[key] = result.total;
   lastLevels[key] = level;
 
-  $('#resultPanel').innerHTML = html;
+  // Side panel: the water card sits above its own scroll box, so the breakdown never slides under it.
+  const panel = $('#resultPanel');
+  const keep = panel.querySelector('.result-scroll')?.scrollTop ?? 0;
+  panel.innerHTML = `<div class="result-scroll">${html}</div>`;
+  const scroller = panel.querySelector('.result-scroll');
+  const hero = scroller.querySelector('.result-hero');
+  if (hero) panel.prepend(hero);
+  scroller.scrollTop = keep;
   $('#resultPanel').classList.toggle('owp', key === 'owp');
   $('#sheetBody').classList.toggle('owp', key === 'owp');
   fillOpenTrends($('#resultPanel'));
