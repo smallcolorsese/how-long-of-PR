@@ -728,7 +728,7 @@ p, .lede, .draw-name, .row-label, .row-hint, .mark p, .tile-title, .tile-desc, .
 .foot p { margin: 0 0 8px; }
 .foot ul { margin: 0 0 12px; padding-left: 18px; }
 .foot li { margin: 0; }
-.foot li a { display: inline-block; padding: 4px 0; min-height: 28px; }
+.foot li a, .foot p a { display: inline-block; padding: 4px 0; min-height: 28px; }
 .sources-title { font-weight: 800; color: var(--text); }
 
 .sheet-body > h3.sub-title:first-of-type { display: none; }
@@ -798,3 +798,8 @@ details.draw[open] .chev { transform: rotate(180deg); }
 .trend-single { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; background: var(--bg); border-radius: 18px; padding: 14px 18px; margin: 4px 0 8px; }
 .trend-single b { font-size: 36px; font-weight: 900; color: var(--deep); line-height: 1; }
 .trend-single span { color: var(--text-2); font-size: 14px; font-weight: 700; }
+
+/* Shown only with JavaScript off (written by scripts/build-pages.mjs). */
+.noscript { max-width: 720px; margin: 0 auto; padding: 88px 20px 40px; line-height: 1.6; }
+.noscript h1 { font-size: 1.6rem; margin: 0 0 12px; }
+.noscript a { color: inherit; text-decoration: underline; }

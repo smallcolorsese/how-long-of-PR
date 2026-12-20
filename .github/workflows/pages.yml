@@ -30,6 +30,7 @@ jobs:
         with:
           node-version: 22
       - run: node --test tests/*.test.mjs
+      - run: node scripts/build-pages.mjs --check
 
   deploy:
     needs: test
@@ -46,7 +47,7 @@ jobs:
       - name: Collect site files
         run: |
           mkdir _site
-          cp -r index.html css js fonts _site/
+          cp -r index.html crs oinp en og css js fonts sitemap.xml robots.txt _site/
           touch _site/.nojekyll
       # GitHub Pages lets browsers cache files for 10 minutes, and a fresh page
       # with stale scripts (or the reverse) renders the old design. Stamp every
@@ -54,9 +55,10 @@ jobs:
       - name: Stamp asset URLs with the commit
         run: |
           V=$(git rev-parse --short=12 HEAD)
-          sed -i -E "s#(href=\"css/style\.css)\"#\1?v=$V\"#; s#(src=\"js/app\.js)\"#\1?v=$V\"#; s#(rel=\"modulepreload\" href=\"js/[a-z0-9-]+\.js)\"#\1?v=$V\"#" _site/index.html
+          PAGES="_site/index.html _site/crs/index.html _site/oinp/index.html _site/en/index.html _site/en/crs/index.html _site/en/oinp/index.html"
+          sed -i -E "s#(href=\"(\.\./)*css/style\.css)\"#\1?v=$V\"#; s#(src=\"(\.\./)*js/app\.js)\"#\1?v=$V\"#; s#(rel=\"modulepreload\" href=\"(\.\./)*js/[a-z0-9-]+\.js)\"#\1?v=$V\"#" $PAGES
           sed -i -E "s#(from '\./[a-z0-9-]+\.js)'#\1?v=$V'#g" _site/js/*.js
-          grep -c "?v=$V" _site/index.html _site/js/*.js
+          grep -c "?v=$V" $PAGES _site/js/*.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

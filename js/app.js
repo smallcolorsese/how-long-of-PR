@@ -6,6 +6,7 @@ import { DEFAULTS, sanitize } from './state.js';
 import { drawTrend } from './chart.js';
 import { drawGauge } from './gauge.js';
 import { countUp } from './motion.js';
+import { LOCALE, pagePath, pageMeta, pageUrl, parsePath, META } from './seo.js';
 
 /* ------------------------------------------------------------------ */
 /* State                                                               */
@@ -542,6 +543,7 @@ function footerHtml() {
       <p class="sources-title">${esc(t('sources'))}</p>
       <ul>${SOURCES.map((src) => `<li><a href="${src.url}" target="_blank" rel="noopener">${esc(t(src.key))}</a></li>`).join('')}</ul>
       <p>${esc(t('dataUpdated'))} ${esc(fmtDate(DATA_TO))}</p>
+      <p>${otherLangLink()}</p>
     </footer>`;
 }
 
@@ -587,8 +589,8 @@ function renderHome() {
         <h1 id="hero"><span>${esc(t('heroLine1'))}</span><span>${esc(t('heroLine2'))}</span></h1>
         <p class="lede">${esc(t('heroLede'))}</p>
         <div class="cta-row">
-          <a class="btn btn-buoy" href="#/crs">${esc(t('ctaCrs'))}</a>
-          <a class="btn btn-line" href="#/oinp">${esc(t('ctaOwp'))}</a>
+          <a class="btn btn-buoy" href="${navHref('crs')}" data-nav="crs">${esc(t('ctaCrs'))}</a>
+          <a class="btn btn-line" href="${navHref('owp')}" data-nav="owp">${esc(t('ctaOwp'))}</a>
         </div>
         <div class="marks">
           ${cec ? markCard(t('draw_cec'), cec, cec.crs) : ''}
@@ -604,12 +606,12 @@ function renderHome() {
     <div class="page">
       <h2 class="group-title">${esc(t('choose'))}</h2>
       <div class="tiles">
-        <a class="card tile" href="#/crs">
+        <a class="card tile" href="${navHref('crs')}" data-nav="crs">
           <span class="tile-badge">${esc(t('crsShort'))}</span>
           <span class="tile-title">${esc(t('crsTitle'))}</span>
           <span class="tile-desc">${esc(t('crsDesc'))}</span>
         </a>
-        <a class="card tile tile-alt" href="#/oinp">
+        <a class="card tile tile-alt" href="${navHref('owp')}" data-nav="owp">
           <span class="tile-badge">${esc(t('owpShort'))}</span>
           <span class="tile-title">${esc(t('owpTitle'))}</span>
           <span class="tile-desc">${esc(t('owpDesc'))}</span>
@@ -707,11 +709,47 @@ const lastTotals = {};
 /* Events                                                              */
 /* ------------------------------------------------------------------ */
 
+// Each page has its own URL (/crs/, /en/oinp/ ...; see js/seo.js). The static copies
+// of index.html say where the site root is, relative to themselves, in data-root.
+// Read it once at start: after history.replaceState the page URL no longer matches the file.
+const SITE_ROOT = new URL(document.documentElement.dataset.root || './', location.href);
+
+function pathInfo() {
+  const p = location.pathname;
+  return parsePath(p.startsWith(SITE_ROOT.pathname) ? p.slice(SITE_ROOT.pathname.length) : '');
+}
+
+// Old links use hash routes (#/crs, #/oinp, #/). A hash, when present, wins over the path.
 function routeKey() {
-  const h = location.hash.replace(/^#\/?/, '');
-  if (h === 'crs') return 'crs';
-  if (h === 'oinp') return 'owp';
-  return 'home';
+  if (location.hash) {
+    const h = location.hash.replace(/^#\/?/, '');
+    if (h === 'crs') return 'crs';
+    if (h === 'oinp') return 'owp';
+    return 'home';
+  }
+  return pathInfo().route;
+}
+
+// Root-relative link to a page, so links work on howlongpr.site, GitHub Pages and localhost.
+function navHref(key, lang = getLang()) {
+  return new URL(pagePath(lang, key), SITE_ROOT).pathname;
+}
+
+function otherLangLink() {
+  const other = getLang() === 'zh' ? 'en' : 'zh';
+  return `<a href="${navHref(routeKey(), other)}" data-lang-nav="${other}" hreflang="${LOCALE[other].hreflang}" lang="${LOCALE[other].html}">${esc(META[getLang()].otherLang)}</a>`;
+}
+
+// Show the page's own URL in the address bar (turns #/crs into /crs/, and follows the language).
+function syncUrl() {
+  const target = navHref(routeKey()) + location.search;
+  if (location.pathname + location.search + location.hash !== target) window.history.replaceState(window.history.state, '', target);
+}
+
+function navigate(key) {
+  const target = navHref(key) + location.search;
+  if (location.pathname + location.search + location.hash !== target) window.history.pushState(null, '', target);
+  render();
 }
 
 function onFieldChange(key, id, value) {
@@ -821,13 +859,18 @@ function bindEvents() {
     }
   });
 
-  $('#backBtn').addEventListener('click', () => { location.hash = '#/'; });
+  $('#backBtn').addEventListener('click', () => navigate('home'));
 
-  $('#langBtn').addEventListener('click', () => {
-    setLang(getLang() === 'zh' ? 'en' : 'zh');
-    try { localStorage.setItem('prroad.lang', getLang()); } catch { /* ignore */ }
-    render(true);
+  // In-app links have real URLs for search engines and new tabs, and switch pages without a reload.
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('a[data-nav], a[data-lang-nav]');
+    if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    if (a.dataset.langNav) switchLang(a.dataset.langNav);
+    else navigate(a.dataset.nav);
   });
+
+  $('#langBtn').addEventListener('click', () => switchLang(getLang() === 'zh' ? 'en' : 'zh'));
 
   $('#themeBtn').addEventListener('click', () => {
     const order = ['auto', 'light', 'dark'];
@@ -867,7 +910,10 @@ function bindEvents() {
   let resizeTimer;
   window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { fillOpenTrends(); if ($('#gauge')) fillGauge(false); }, 150); });
 
-  window.addEventListener('hashchange', () => render());
+  // Back and forward between pages, and hash links. Both events can fire for one step.
+  const onHistory = () => { if (routeKey() !== currentRoute) render(); else syncUrl(); };
+  window.addEventListener('hashchange', onHistory);
+  window.addEventListener('popstate', onHistory);
 }
 
 /* ------------------------------------------------------------------ */
@@ -879,8 +925,8 @@ let heroObserver;
 function updateChrome() {
   const key = routeKey();
   const lang = getLang();
-  document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
-  document.title = `${t('appName')} · ${key === 'home' ? t('appTagline') : t(CALCS[key].titleKey)}`;
+  document.documentElement.lang = LOCALE[lang].html;
+  updateHead(key, lang);
   $('#langGlyph').textContent = lang === 'zh' ? 'EN' : '中';
   $('#langBtn').setAttribute('aria-label', t('languageSwitch'));
   const theme = document.documentElement.dataset.theme || 'auto';
@@ -905,6 +951,26 @@ function updateChrome() {
   $('#sheetClose').textContent = t('close');
 }
 
+// Keep title and link tags in step with the page shown (scripts/build-pages.mjs writes the same values).
+function updateHead(key, lang) {
+  const m = pageMeta(lang, key);
+  document.title = m.title;
+  const set = (sel, attr, value) => { const el = document.head.querySelector(sel); if (el) el.setAttribute(attr, value); };
+  set('meta[name="description"]', 'content', m.description);
+  set('link[rel="canonical"]', 'href', m.url);
+  set('meta[property="og:title"]', 'content', m.title);
+  set('meta[property="og:description"]', 'content', m.description);
+  set('meta[property="og:url"]', 'content', m.url);
+  for (const l of ['zh', 'en']) set(`link[rel="alternate"][hreflang="${LOCALE[l].hreflang}"]`, 'href', pageUrl(l, key));
+  set('link[rel="alternate"][hreflang="x-default"]', 'href', pageUrl('zh', key));
+}
+
+function switchLang(next) {
+  setLang(next);
+  try { localStorage.setItem('prroad.lang', getLang()); } catch { /* ignore */ }
+  render(true);
+}
+
 function observeHero() {
   heroObserver?.disconnect();
   const hero = $('#hero h1') || $('h1#hero');
@@ -919,6 +985,7 @@ function render(keepScroll = false) {
   const key = routeKey();
   const y = window.scrollY;
   if ($('#sheet').open) $('#sheet').close();
+  syncUrl();
   if (key === 'home') renderHome(); else renderCalc(key);
   updateChrome();
   observeHero();
@@ -931,9 +998,11 @@ function render(keepScroll = false) {
 /* Boot                                                                */
 /* ------------------------------------------------------------------ */
 
-try {
-  const saved = localStorage.getItem('prroad.lang');
-  setLang(saved || 'zh');
-} catch { setLang('zh'); }
+// An English URL (/en/...) opens in English. Otherwise the saved choice wins, then Chinese.
+{
+  let saved = null;
+  try { saved = localStorage.getItem('prroad.lang'); } catch { /* ignore */ }
+  setLang(pathInfo().lang || saved || 'zh');
+}
 bindEvents();
 render();
