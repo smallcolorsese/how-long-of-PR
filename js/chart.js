@@ -39,7 +39,9 @@ export function drawTrend(host, points, opts) {
   const t0 = toTime(opts.from);
   const t1 = toTime(opts.to);
   const vals = points.map((p) => p.value);
-  const ticks = niceTicks(Math.min(...vals), Math.max(...vals));
+  // The reader's own score is drawn too when it sits near the cut-offs.
+  const mark = opts.mark && Math.abs(opts.mark.value - (vals.reduce((a, b) => a + b, 0) / vals.length)) <= 80 ? opts.mark : null;
+  const ticks = niceTicks(Math.min(...vals, mark ? mark.value : Infinity), Math.max(...vals, mark ? mark.value : -Infinity));
   const yMin = ticks[0];
   const yMax = ticks[ticks.length - 1];
   const x = (iso) => m.left + ((toTime(iso) - t0) / Math.max(DAY, t1 - t0)) * w;
@@ -49,7 +51,9 @@ export function drawTrend(host, points, opts) {
     viewBox: `0 0 ${width} ${height}`, width, height, class: 'trend-svg',
     role: 'img', tabindex: '0', 'aria-label': opts.ariaLabel || '',
   });
+  if (opts.animate) svg.classList.add('animate');
 
+  const last0 = points[points.length - 1];
   // Grid and y labels (recessive)
   for (const tv of ticks) {
     svg.append(el('line', { x1: m.left, x2: width - m.right, y1: y(tv), y2: y(tv), class: 'trend-grid' }));
@@ -64,10 +68,19 @@ export function drawTrend(host, points, opts) {
     svg.append(label);
   }
 
-  // Line
+  // Water-level area under the line, then the line itself
   if (points.length > 1) {
     const d = points.map((p, i) => `${i ? 'L' : 'M'}${x(p.date).toFixed(1)},${y(p.value).toFixed(1)}`).join('');
-    svg.append(el('path', { d, class: 'trend-line' }));
+    const base = (m.top + h).toFixed(1);
+    svg.append(el('path', { d: `${d}L${x(last0.date).toFixed(1)},${base}L${x(points[0].date).toFixed(1)},${base}Z`, class: 'trend-area' }));
+    svg.append(el('path', { d, class: 'trend-line', pathLength: 1 }));
+  }
+  // The reader's score as a buoy line
+  if (mark) {
+    svg.append(el('line', { x1: m.left, x2: width - m.right, y1: y(mark.value), y2: y(mark.value), class: 'trend-mark' }));
+    const label = el('text', { x: m.left + 6, y: y(mark.value) - 6, class: 'trend-mark-label' });
+    label.textContent = mark.label;
+    svg.append(label);
   }
   // Markers (with a surface ring so overlapping dots stay distinct)
   const dots = points.map((p) => {
