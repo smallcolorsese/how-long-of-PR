@@ -30,7 +30,11 @@ node --test tests/*.test.mjs
 - 安省 OWP 抽签：手动更新 `js/data.js` 里的 `OWP_DRAWS`（来源：ontario.ca「Invitations to apply to the OINP」），同时更新 `DATA_UPDATED`
 - 文案（中/英）：`js/i18n.js`
 
-推送到 `main` 后，GitHub Actions 会自动部署到 GitHub Pages（需要在仓库 Settings → Pages 里把 Source 设为 “GitHub Actions”）。
+推送到 `main` 后，GitHub Actions 会自动部署到 GitHub Pages（需要在仓库 Settings → Pages 里把 Source 设为 “GitHub Actions”）。Vercel 项目也连着这个仓库，会同时部署到 howlongpr.site。
+
+## 访问统计
+
+`index.html` 里加载了 Vercel Web Analytics 的纯 HTML 脚本（`/_vercel/insights/script.js`）。这个路径只在 Vercel 部署上存在，所以脚本在 `*.github.io`、`localhost` 上不会加载，统计只来自 Vercel 上的访问。需要在 Vercel 项目的 Analytics 页面里启用 Web Analytics，启用后重新部署一次才生效。
 
 ## 数据来源
 
