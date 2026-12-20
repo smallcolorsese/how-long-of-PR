@@ -1,0 +1,14 @@
+# Upload only the files the site serves (the same list .github/workflows/pages.yml copies),
+# so scripts, tests, workflows and package.json are not public URLs on howlongpr.site.
+/*
+!index.html
+!crs
+!oinp
+!en
+!og
+!css
+!js
+!fonts
+!sitemap.xml
+!robots.txt
+!vercel.json

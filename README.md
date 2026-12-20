@@ -29,6 +29,7 @@ node --test tests/*.test.mjs
 - 自动更新：`.github/workflows/update-draws.yml` 每天 UTC 14:17（多伦多冬令时上午 9:17）运行一次，也可以在 Actions 页面手动触发。有新的 Express Entry 抽签就自动开一个 PR，没有变化就什么也不做。需要在 Settings → Actions → General → Workflow permissions 里勾选“Allow GitHub Actions to create and approve pull requests”。
 - 安省 OWP 抽签：手动更新 `js/data.js` 里的 `OWP_DRAWS`（来源：ontario.ca「Invitations to apply to the OINP」），同时更新 `DATA_UPDATED`
 - 文案（中/英）：`js/i18n.js`
+- 安全响应头：在 `vercel.json` 里。改了 `index.html` 里的内联 `<script>` 后，要把新的哈希更新到 CSP 的 `script-src`（`node --test tests/security.test.mjs` 会打印出新哈希）。不要用 `onclick=` 这类内联事件，CSP 会拦掉。
 
 推送到 `main` 后，GitHub Actions 会自动部署到 GitHub Pages（需要在仓库 Settings → Pages 里把 Source 设为 “GitHub Actions”）。Vercel 项目也连着这个仓库，会同时部署到 howlongpr.site。
 
