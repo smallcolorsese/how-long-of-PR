@@ -344,7 +344,7 @@ function drawItem(key, title, latest, chip = '') {
   return `
     <details class="draw" data-draw="${esc(key)}" ${open ? 'open' : ''}>
       <summary class="draw-row">
-        <div><div class="draw-name">${esc(title)}</div><div class="draw-meta">${esc(fmtDate(latest.date))} · ${fmt(latest.size)} ${esc(t('people'))}</div></div>
+        <div><div class="draw-name">${esc(title)}</div><div class="draw-meta"><span class="nw">${esc(fmtDate(latest.date))}</span> · <span class="nw">${fmt(latest.size)} ${esc(t('people'))}</span></div></div>
         <div class="draw-right"><div class="draw-score">${fmt(latest.value)}</div>${chip}</div>
         <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
       </summary>
@@ -387,18 +387,17 @@ function fillTrend(panel, animate = false) {
     host.className = 'trend-host';
     panel.append(host);
     const mine = key.startsWith('ee') ? computeCrs(state.crs).total : CALCS.owp.compute(state.owp).total;
-    drawTrend(host, pts, {
+    if (pts.length === 1) {
+      const p0 = pts[0];
+      host.className = 'trend-single';
+      host.innerHTML = `<b>${fmt(p0.value)}</b><span><span class="nw">${esc(fmtDate(p0.date))}</span> · <span class="nw">${fmt(p0.size)} ${esc(t('people'))}</span><br>${esc(t('onlyOneDraw'))}</span>`;
+    } else drawTrend(host, pts, {
       from, to, fmtDate, fmtShort, fmtNum: fmt, animate,
       mark: { value: mine, label: `${t('yourScore')} ${fmt(mine)}` },
       scoreLabel: t('pointsShort'), sizeLabel: t('people'),
       ariaLabel: `${t('trendAria')} ${pts.map((p) => `${fmtDate(p.date)} ${p.value}`).join('; ')}`,
     });
-    if (pts.length === 1) {
-      const note = document.createElement('p');
-      note.className = 'muted small trend-empty';
-      note.textContent = t('onlyOneDraw');
-      panel.append(note);
-    }
+
     // Table view: every value reachable without hovering
     const det = document.createElement('details');
     det.className = 'trend-table';
@@ -473,7 +472,8 @@ function gapText(score, ref) {
   const diff = score - ref.cut;
   return t(diff >= 0 ? 'aboveTo' : 'gapTo').replace('{name}', ref.name).replace('{cut}', fmt(ref.cut)).replace('{n}', fmt(Math.abs(diff)));
 }
-const WAVE_PATH = 'M0 9 C50 3 50 3 100 9 S150 15 200 9 C250 3 250 3 300 9 S350 15 400 9 C450 3 450 3 500 9 S550 15 600 9 C650 3 650 3 700 9 S750 15 800 9 V16 H0z';
+const WAVE_CURVE = 'M0 12 C50 2 50 2 100 12 S150 22 200 12 C250 2 250 2 300 12 S350 22 400 12 C450 2 450 2 500 12 S550 22 600 12 C650 2 650 2 700 12 S750 22 800 12';
+const WAVE_PATH = WAVE_CURVE + ' V24 H0z';
 
 function renderResult(def, s) {
   const result = def.compute(s);
@@ -484,7 +484,7 @@ function renderResult(def, s) {
     html: `
       <div class="card result-hero tank tank-${key}" style="--level:${waterLevel(result.total, ref).toFixed(3)}">
         <div class="tank-water" aria-hidden="true">
-          <svg class="tank-wave" viewBox="0 0 800 16" preserveAspectRatio="none"><path d="${WAVE_PATH}"/></svg>
+          <svg class="tank-wave" viewBox="0 0 800 24" preserveAspectRatio="none"><path class="wave-fill" d="${WAVE_PATH}"/><path class="wave-foam" d="${WAVE_CURVE}"/></svg>
         </div>
         ${ref ? `<div class="tank-line" style="bottom:${LINE_LEVEL * 100}%" aria-hidden="true"><span>${esc(ref.name)} ${fmt(ref.cut)}</span></div>` : ''}
         <div class="tank-text">
@@ -552,7 +552,7 @@ function renderHome() {
     return d ? drawItem(`ee:${type}`, `EE · ${t('draw_' + type)}`, { date: d.date, size: d.size, value: d.crs }) : '';
   }).join('') + drawItem('owp:general:0-3', `OINP OWP · ${t('draw_general')}`, { date: owpLast.date, size: owpLast.size, value: owpLast.score });
   const markCard = (name, d, value) => `
-    <div class="mark"><p>${esc(name)}</p><b>${fmt(value)}</b><small>${esc(fmtDate(d.date))} · ${fmt(d.size)} ${esc(t('people'))}</small></div>`;
+    <div class="mark"><p>${esc(name)}</p><b>${fmt(value)}</b><small><span class="nw">${esc(fmtDate(d.date))}</span> · <span class="nw">${fmt(d.size)} ${esc(t('people'))}</span></small></div>`;
   const cec = EE_LATEST_BY_TYPE.cec;
   const pnp = EE_LATEST_BY_TYPE.pnp;
   $('#app').innerHTML = `
@@ -609,15 +609,17 @@ function renderCalc(key) {
   const def = CALCS[key];
   const s = state[key];
   $('#app').innerHTML = `
-    ${heroHtml(t(def.titleKey), '')}
     <div class="page calc">
-      <form class="calc-form" id="calcForm" onsubmit="return false">
-        ${renderSections(def, s)}
-        <div class="reset-wrap"><button type="button" class="text-btn" id="resetBtn">${esc(t('reset'))}</button></div>
-      </form>
+      <div class="calc-main">
+        <form class="calc-form" id="calcForm" onsubmit="return false">
+          ${heroHtml(t(def.titleKey), '')}
+          ${renderSections(def, s)}
+          <div class="reset-wrap"><button type="button" class="text-btn" id="resetBtn">${esc(t('reset'))}</button></div>
+        </form>
+        ${footerHtml()}
+      </div>
       <aside class="calc-result" id="resultPanel" aria-live="polite"></aside>
-    </div>
-    <div class="page">${footerHtml()}</div>`;
+    </div>`;
   applyVisibility(def, s);
   updateResults(key);
   $('#scorebar').hidden = false;
@@ -708,6 +710,23 @@ function syncSelect(id, value) {
 
 function bindEvents() {
   const app = $('#app');
+
+  // Mobile score bar folds to one line while scrolling down, and opens again on the way up.
+  let lastY = window.scrollY;
+  let ticking = false;
+  window.addEventListener('scroll', () => {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => {
+      ticking = false;
+      const y = window.scrollY;
+      if (Math.abs(y - lastY) < 8) return;
+      const bar = $('#scorebar');
+      if (y > 120 && y > lastY) bar.classList.add('compact');
+      else if (y < lastY) bar.classList.remove('compact');
+      lastY = y;
+    });
+  }, { passive: true });
 
   app.addEventListener('input', (e) => {
     const key = routeKey();
@@ -833,7 +852,7 @@ function updateChrome() {
   $('#backBtn').hidden = key === 'home';
   $('#brand').hidden = key !== 'home';
   $('#backBtn').setAttribute('aria-label', t('back'));
-  $('#toolbarTitle').textContent = key === 'home' ? '' : t(CALCS[key].titleKey);
+  $('#toolbarTitle').innerHTML = key === 'home' ? '' : `<span class="t-long">${esc(t(CALCS[key].titleKey))}</span><span class="t-short">${esc(t(key === 'crs' ? 'crsShort' : 'owpShort'))}</span>`;
   $('#brandName').textContent = t('appName');
   $('#brand').setAttribute('aria-label', `${t('appName')} · ${t('homeLink')}`);
   $('#scorebarLabel').textContent = t('yourScore');

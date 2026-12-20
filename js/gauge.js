@@ -20,7 +20,7 @@ const el = (tag, attrs = {}, text) => {
  */
 export function drawGauge(host, opts) {
   host.textContent = '';
-  const W = Math.max(300, Math.round(host.clientWidth || 360));
+  const W = Math.max(260, Math.round(host.clientWidth || 360));
   const small = W < 440;
   const H = small ? 500 : 640;
   const top = 36;
@@ -103,6 +103,7 @@ export function drawGauge(host, opts) {
     // Place the name right after the number once the number has a width.
     name.dataset.after = '1';
     name._num = num;
+    name._short = m.name;
   }
 
   // Your level
@@ -142,7 +143,21 @@ export function drawGauge(host, opts) {
   host.append(svg);
   svg.querySelectorAll('[data-after]').forEach((n) => {
     const box = n._num.getBBox();
-    n.setAttribute('x', box.x + box.width + 10);
+    const x = box.x + box.width + 10;
+    n.setAttribute('x', x);
+    // Narrow screens: drop the note first, then shorten the name, so a label never runs off the edge.
+    const room = W - 8 - x;
+    if (n.getComputedTextLength() > room) n.textContent = n._short;
+    if (n.getComputedTextLength() > room) {
+      let txt = n._short;
+      while (txt.length > 1 && n.getComputedTextLength() > room) {
+        txt = txt.slice(0, -1);
+        n.textContent = `${txt.trimEnd()}…`;
+      }
+      const full = el('title');
+      full.textContent = n._short;
+      n.append(full);
+    }
   });
   if (opts.animate) {
     svg.classList.add('animate');
