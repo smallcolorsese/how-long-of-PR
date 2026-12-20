@@ -1,6 +1,8 @@
 import { t, setLang, getLang } from './i18n.js';
 import { scoreCRS, scoreOWP, parseNoc, EDU_LEVELS, OWP_EDU, OWP_REGIONS } from './scoring.js';
-import { EE_DRAWS, OWP_DRAWS, SOURCES, DATA_UPDATED } from './data.js';
+import { OWP_DRAWS, SOURCES, DATA_UPDATED } from './data.js';
+import { EE_HISTORY } from './ee-history.js';
+import { drawTrend } from './chart.js';
 
 /* ------------------------------------------------------------------ */
 /* State                                                               */
@@ -294,30 +296,143 @@ function compareChip(score, cutoff) {
     : `<span class="chip no">${esc(t('below'))} ${fmt(-diff)}</span>`;
 }
 
+/* ---------- Draw history (expandable rows with a trend chart) ---------- */
+
+const RANGES = [30, 90, 182, 365];
+const openDraws = new Set();
+const drawRange = new Map();
+
+// Latest EE draw of each type, newest first.
+const EE_LATEST = Object.entries(EE_HISTORY)
+  .map(([type, list]) => ({ type, ...list[list.length - 1] }))
+  .sort((a, b) => b.date.localeCompare(a.date) || b.n - a.n);
+
+function history(key) {
+  const [src, type, teer] = key.split(':');
+  if (src === 'ee') return (EE_HISTORY[type] || []).map((d) => ({ date: d.date, value: d.crs, size: d.size }));
+  return OWP_DRAWS.filter((d) => d.type === type && d.teer === teer)
+    .map((d) => ({ date: d.date, value: d.score, size: d.size }))
+    .sort((x, y) => x.date.localeCompare(y.date));
+}
+
+const addDays = (iso, days) => new Date(Date.parse(iso + 'T12:00:00Z') + days * 86400000).toISOString().slice(0, 10);
+const fmtShort = (iso) => {
+  const d = new Date(iso + 'T12:00:00');
+  return getLang() === 'zh' ? `${d.getFullYear() % 100}年${d.getMonth() + 1}月${d.getDate()}日`
+    : d.toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: '2-digit' });
+};
+
+function drawItem(key, title, latest, chip = '') {
+  const open = openDraws.has(key);
+  return `
+    <details class="draw" data-draw="${esc(key)}" ${open ? 'open' : ''}>
+      <summary class="draw-row">
+        <div><div class="draw-name">${esc(title)}</div><div class="draw-meta">${esc(fmtDate(latest.date))} · ${fmt(latest.size)} ${esc(t('people'))}</div></div>
+        <div class="draw-right"><div class="draw-score">${fmt(latest.value)}</div>${chip}</div>
+        <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+      </summary>
+      <div class="trend" data-trend="${esc(key)}"></div>
+    </details>`;
+}
+
+function fillTrend(panel) {
+  const key = panel.dataset.trend;
+  const days = drawRange.get(key) || 90;
+  const all = history(key);
+  const to = DATA_UPDATED;
+  const from = addDays(to, -days);
+  const pts = all.filter((p) => p.date >= from && p.date <= to);
+  panel.textContent = '';
+
+  const seg = document.createElement('div');
+  seg.className = 'segmented small';
+  seg.setAttribute('role', 'group');
+  seg.setAttribute('aria-label', t('range'));
+  for (const d of RANGES) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'seg' + (d === days ? ' on' : '');
+    b.dataset.range = String(d);
+    b.setAttribute('aria-pressed', String(d === days));
+    b.textContent = t('range' + d);
+    seg.append(b);
+  }
+  panel.append(seg);
+
+  if (!pts.length) {
+    const p = document.createElement('p');
+    p.className = 'muted small trend-empty';
+    const last = all[all.length - 1];
+    p.textContent = last ? `${t('noDrawsInRange')} ${fmtDate(last.date)}` : t('noDrawsInRange');
+    panel.append(p);
+  } else {
+    const host = document.createElement('div');
+    host.className = 'trend-host';
+    panel.append(host);
+    drawTrend(host, pts, {
+      from, to, fmtDate, fmtShort, fmtNum: fmt,
+      scoreLabel: t('pointsShort'), sizeLabel: t('people'),
+      ariaLabel: `${t('trendAria')} ${pts.map((p) => `${fmtDate(p.date)} ${p.value}`).join('; ')}`,
+    });
+    if (pts.length === 1) {
+      const note = document.createElement('p');
+      note.className = 'muted small trend-empty';
+      note.textContent = t('onlyOneDraw');
+      panel.append(note);
+    }
+    // Table view: every value reachable without hovering
+    const det = document.createElement('details');
+    det.className = 'trend-table';
+    const sum = document.createElement('summary');
+    sum.textContent = `${t('showData')} (${pts.length})`;
+    det.append(sum);
+    const table = document.createElement('table');
+    const head = table.createTHead().insertRow();
+    for (const h of [t('date'), t('cutoff'), t('invited')]) {
+      const th = document.createElement('th');
+      th.textContent = h;
+      head.append(th);
+    }
+    const body = table.createTBody();
+    for (const p of [...pts].reverse()) {
+      const r = body.insertRow();
+      r.insertCell().textContent = fmtDate(p.date);
+      r.insertCell().textContent = fmt(p.value);
+      r.insertCell().textContent = fmt(p.size);
+    }
+    det.append(table);
+    panel.append(det);
+  }
+  const src = document.createElement('p');
+  src.className = 'muted small trend-src';
+  src.textContent = `${t(key.startsWith('ee') ? 'srcEeRounds' : 'srcOinpItas')} · ${t('dataUpdated')} ${fmtDate(DATA_UPDATED)}`;
+  panel.append(src);
+}
+
+function fillOpenTrends(root = document) {
+  root.querySelectorAll('details.draw[open] .trend').forEach(fillTrend);
+}
+
 function renderCrsExtras(result, s) {
   const pnpCard = s.pnp
     ? `<p class="muted">${esc(t('pnpAlready'))}</p>`
     : `<p>${esc(t('pnpProjectionText'))}</p><div class="big-num accent">${fmt(result.totalWithPnp)}</div>`;
-  const draws = EE_DRAWS.map((d) => `
-    <div class="draw-row">
-      <div><div class="draw-name">${esc(t('draw_' + d.type))}</div><div class="draw-meta">${esc(fmtDate(d.date))} · ${fmt(d.size)}</div></div>
-      <div class="draw-right"><div class="draw-score">${fmt(d.crs)}</div>${compareChip(d.type === 'pnp' && !s.pnp ? result.totalWithPnp : result.total, d.crs)}</div>
-    </div>`).join('');
+  const draws = EE_LATEST.map((d) => drawItem(`ee:${d.type}`, t('draw_' + d.type), { date: d.date, size: d.size, value: d.crs },
+    compareChip(d.type === 'pnp' && !s.pnp ? result.totalWithPnp : result.total, d.crs))).join('');
   return `
     <h3 class="sub-title">${esc(t('pnpProjection'))}</h3>
     <div class="card pad">${pnpCard}<p class="muted small">${esc(t('owpNotEe'))}</p></div>
     <h3 class="sub-title">${esc(t('eeDraws'))}</h3>
+    <p class="muted small note">${esc(t('tapForTrend'))}</p>
     <div class="card list">${draws}</div>`;
 }
 
 function renderOwpExtras(result) {
-  const draws = OWP_DRAWS.map((d) => `
-    <div class="draw-row">
-      <div><div class="draw-name">${esc(t('draw_' + d.type))} · TEER ${esc(d.teer)}</div><div class="draw-meta">${esc(fmtDate(d.date))} · ${fmt(d.size)}</div></div>
-      <div class="draw-right"><div class="draw-score">${fmt(d.score)}</div>${compareChip(result.total, d.score)}</div>
-    </div>`).join('');
+  const draws = OWP_DRAWS.map((d) => drawItem(`owp:${d.type}:${d.teer}`, `${t('draw_' + d.type)} · TEER ${d.teer}`,
+    { date: d.date, size: d.size, value: d.score }, compareChip(result.total, d.score))).join('');
   return `
     <h3 class="sub-title">${esc(t('owpDraws'))}</h3>
+    <p class="muted small note">${esc(t('tapForTrend'))} ${esc(t('owpHistoryNote'))}</p>
     <div class="card list">${draws}</div>
     <p class="muted small note">${esc(t('owpDrawNote'))}</p>`;
 }
@@ -358,10 +473,11 @@ function footerHtml() {
 }
 
 function renderHome() {
-  const crsLast = EE_DRAWS.find((d) => d.type === 'pnp');
-  const cecLast = EE_DRAWS.find((d) => d.type === 'cec');
-  const resLast = EE_DRAWS.find((d) => d.type === 'researchers');
   const owpLast = OWP_DRAWS.find((d) => d.type === 'general');
+  const homeRows = ['researchers', 'cec', 'pnp'].map((type) => {
+    const d = EE_LATEST.find((x) => x.type === type);
+    return d ? drawItem(`ee:${type}`, `EE · ${t('draw_' + type)}`, { date: d.date, size: d.size, value: d.crs }) : '';
+  }).join('') + drawItem('owp:general:0-3', `OINP OWP · ${t('draw_general')}`, { date: owpLast.date, size: owpLast.size, value: owpLast.score });
   $('#app').innerHTML = `
     ${heroHtml(t('appName'), t('appTagline'))}
     <div class="page">
@@ -380,12 +496,7 @@ function renderHome() {
         </a>
       </div>
       <h2 class="group-title">${esc(t('latestCutoffs'))}</h2>
-      <div class="card list">
-        <div class="draw-row"><div><div class="draw-name">EE · ${esc(t('draw_researchers'))}</div><div class="draw-meta">${esc(fmtDate(resLast.date))} · ${fmt(resLast.size)}</div></div><div class="draw-score">${fmt(resLast.crs)}</div></div>
-        <div class="draw-row"><div><div class="draw-name">EE · ${esc(t('draw_cec'))}</div><div class="draw-meta">${esc(fmtDate(cecLast.date))}</div></div><div class="draw-score">${fmt(cecLast.crs)}</div></div>
-        <div class="draw-row"><div><div class="draw-name">EE · ${esc(t('draw_pnp'))}</div><div class="draw-meta">${esc(fmtDate(crsLast.date))}</div></div><div class="draw-score">${fmt(crsLast.crs)}</div></div>
-        <div class="draw-row"><div><div class="draw-name">OINP OWP · ${esc(t('draw_general'))}</div><div class="draw-meta">${esc(fmtDate(owpLast.date))}</div></div><div class="draw-score">${fmt(owpLast.score)}</div></div>
-      </div>
+      <div class="card list">${homeRows}</div>
       <h2 class="group-title">${esc(t('policyNews'))}</h2>
       <div class="card list news">
         <div class="news-row">${esc(t('news1'))}</div>
@@ -395,6 +506,7 @@ function renderHome() {
       ${footerHtml()}
     </div>`;
   $('#scorebar').hidden = true;
+  fillOpenTrends();
 }
 
 function renderCalc(key) {
@@ -419,7 +531,8 @@ function updateResults(key) {
   const def = CALCS[key];
   const { result, html } = renderResult(def, state[key]);
   $('#resultPanel').innerHTML = html;
-  if ($('#sheet').open) $('#sheetBody').innerHTML = html;
+  fillOpenTrends($('#resultPanel'));
+  if ($('#sheet').open) { $('#sheetBody').innerHTML = html; fillOpenTrends($('#sheetBody')); }
   $('#scorebarValue').textContent = fmt(result.total);
   $('#scorebarMax').textContent = ` / ${fmt(def.max)}`;
 }
@@ -532,9 +645,28 @@ function bindEvents() {
     if (key === 'home') return;
     $('#sheetBody').innerHTML = renderResult(CALCS[key], state[key]).html;
     $('#sheet').showModal();
+    fillOpenTrends($('#sheetBody'));
   });
   $('#sheetClose').addEventListener('click', () => $('#sheet').close());
   $('#sheet').addEventListener('click', (e) => { if (e.target === $('#sheet')) $('#sheet').close(); });
+
+  // Expandable draw rows: remember which are open, draw the chart on open.
+  document.addEventListener('toggle', (e) => {
+    const d = e.target;
+    if (!(d instanceof HTMLDetailsElement) || !d.matches('details.draw')) return;
+    if (d.open) { openDraws.add(d.dataset.draw); fillTrend($('.trend', d)); } else openDraws.delete(d.dataset.draw);
+  }, true);
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('.trend [data-range]');
+    if (!b) return;
+    const panel = b.closest('.trend');
+    drawRange.set(panel.dataset.trend, Number(b.dataset.range));
+    document.querySelectorAll(`.trend[data-trend="${CSS.escape(panel.dataset.trend)}"]`).forEach((p) => {
+      if (p.closest('details').open) fillTrend(p);
+    });
+  });
+  let resizeTimer;
+  window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => fillOpenTrends(), 150); });
 
   window.addEventListener('hashchange', () => render());
 }
