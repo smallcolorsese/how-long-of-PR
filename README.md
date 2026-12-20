@@ -1,1 +1,37 @@
-# how-long-of-PR
+# PR 之路 · 安大略移民打分
+
+按 2026 年现行政策计算两种分数的静态网站，One UI 风格，支持深色模式和中英双语（默认中文）。
+
+- **Express Entry CRS**：按 IRCC 2026-11-03 版打分标准，包含新的“劳动力市场融入”因子，以及省提名 +600 的联动估算。
+- **安省 OINP**：Ontario Workforce Priority 类别 EOI 打分（满分 132）。2026 年 6 月起，这是安省唯一开放的类别。
+
+结果仅供参考，不构成移民或法律建议。
+
+## 本地运行
+
+纯静态文件，不需要构建：
+
+```sh
+python3 -m http.server 8000
+# 打开 http://localhost:8000
+```
+
+## 测试
+
+```sh
+node --test tests/*.test.mjs
+```
+
+## 更新数据
+
+- 打分规则：`js/scoring.js`
+- 最新抽签分数线：`js/data.js`
+- 文案（中/英）：`js/i18n.js`
+
+推送到 `main` 后，GitHub Actions 会自动部署到 GitHub Pages（需要在仓库 Settings → Pages 里把 Source 设为 “GitHub Actions”）。
+
+## 数据来源
+
+- [IRCC: CRS criteria](https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html)
+- [Ontario Workforce Priority stream](https://www.ontario.ca/page/ontario-workforce-priority-stream)
+- [2026 OINP updates](https://www.ontario.ca/page/2026-ontario-immigrant-nominee-program-updates)

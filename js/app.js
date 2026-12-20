@@ -1,0 +1,599 @@
+import { t, setLang, getLang } from './i18n.js';
+import { scoreCRS, scoreOWP, parseNoc, EDU_LEVELS, OWP_EDU, OWP_REGIONS } from './scoring.js';
+import { EE_DRAWS, OWP_DRAWS, SOURCES, DATA_UPDATED } from './data.js';
+
+/* ------------------------------------------------------------------ */
+/* State                                                               */
+/* ------------------------------------------------------------------ */
+
+const STORE = 'prroad.state.v1';
+
+const DEFAULTS = {
+  crs: {
+    hasSpouse: false, age: 29, education: 'bachelor',
+    hasEnglish: true, englishClb: [7, 7, 7, 7],
+    hasFrench: false, frenchClb: [3, 3, 3, 3],
+    canadianWorkYears: 0, highWageExp: 'none', jobOffer: 'none',
+    foreignWorkYears: 0, certificateOfQualification: false,
+    spouseEducation: 'bachelor', spouseLang: [3, 3, 3, 3], spouseWork: 0,
+    sibling: false, canadianEducation: 'none', pnp: false,
+  },
+  owp: {
+    physician: false, noc: '', teer: 1, category: 2, wage: 30, region: 'toronto',
+    monthsInPosition: 0, monthsInOntario: 0, earnings: 0, status: 'work',
+    education: 'bachelor', canadianCredentials: 0, englishClb: 7, frenchClb: 'none',
+  },
+};
+
+function load() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORE) || '{}');
+    return {
+      crs: { ...DEFAULTS.crs, ...(raw.crs || {}) },
+      owp: { ...DEFAULTS.owp, ...(raw.owp || {}) },
+    };
+  } catch {
+    return structuredClone(DEFAULTS);
+  }
+}
+const state = load();
+const save = () => { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch { /* ignore */ } };
+
+/* ------------------------------------------------------------------ */
+/* Helpers                                                             */
+/* ------------------------------------------------------------------ */
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (n) => Number(n).toLocaleString(getLang() === 'zh' ? 'zh-CN' : 'en-CA');
+const fmtDate = (iso) => {
+  const d = new Date(iso + 'T12:00:00');
+  return getLang() === 'zh'
+    ? `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`
+    : d.toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' });
+};
+
+const CLB_OPTIONS = () => [
+  { v: 3, label: t('clbBelow4') }, ...[4, 5, 6, 7, 8, 9].map((n) => ({ v: n, label: String(n) })), { v: 10, label: '10+' },
+];
+const YEARS_OPTIONS = () => [
+  { v: 0, label: t('lessThanYear') },
+  ...[1, 2, 3, 4].map((n) => ({ v: n, label: `${n} ${t('years')}` })),
+  { v: 5, label: `5 ${t('yearsPlus')}` },
+];
+const opts = (values, prefix) => () => values.map((v) => ({ v, label: t(prefix + v) }));
+
+/* ------------------------------------------------------------------ */
+/* Calculator definitions                                              */
+/* ------------------------------------------------------------------ */
+
+function crsInput(s, firstIsFrench) {
+  const english = s.hasEnglish ? s.englishClb : null;
+  const french = s.hasFrench ? s.frenchClb : null;
+  const first = (firstIsFrench ? french : english) || [0, 0, 0, 0];
+  const second = firstIsFrench ? english : french;
+  return {
+    hasSpouse: s.hasSpouse, age: s.age, education: s.education,
+    firstLang: first, secondLang: second,
+    canadianWorkYears: s.canadianWorkYears, highWageExp: s.highWageExp, jobOffer: s.jobOffer,
+    foreignWorkYears: s.foreignWorkYears, certificateOfQualification: s.certificateOfQualification,
+    spouse: { education: s.spouseEducation, lang: s.spouseLang, canadianWorkYears: s.spouseWork },
+    sibling: s.sibling, englishClb: english, frenchNclc: french,
+    canadianEducation: s.canadianEducation, pnp: s.pnp,
+  };
+}
+
+// With both English and French results, use whichever language as first official language gives the higher score.
+function computeCrs(s) {
+  if (s.hasEnglish && !s.hasFrench) return scoreCRS(crsInput(s, false));
+  if (s.hasFrench && !s.hasEnglish) return scoreCRS(crsInput(s, true));
+  const en = scoreCRS(crsInput(s, false));
+  const fr = scoreCRS(crsInput(s, true));
+  return fr.total > en.total ? fr : en;
+}
+
+function owpInput(s) {
+  return {
+    ...s,
+    englishClb: s.englishClb === 'none' ? null : Number(s.englishClb),
+    frenchClb: s.frenchClb === 'none' ? null : Number(s.frenchClb),
+  };
+}
+
+const CALCS = {
+  crs: {
+    titleKey: 'crsTitle',
+    max: 1200,
+    sections: [
+      {
+        title: 'secBasic', fields: [
+          { id: 'hasSpouse', type: 'switch', label: 'hasSpouse', hint: 'hasSpouseHint' },
+          { id: 'age', type: 'number', label: 'age', unit: 'ageUnit', min: 16, max: 70 },
+          { id: 'education', type: 'select', label: 'education', options: opts(EDU_LEVELS, 'edu_') },
+        ],
+      },
+      {
+        title: 'secLanguage', hint: 'clbHint', fields: [
+          { id: 'hasEnglish', type: 'switch', label: 'hasEnglish' },
+          { id: 'englishClb', type: 'clb4', label: 'englishScores', visible: (s) => s.hasEnglish },
+          { id: 'hasFrench', type: 'switch', label: 'hasFrench', hint: 'langAutoHint' },
+          { id: 'frenchClb', type: 'clb4', label: 'frenchScores', visible: (s) => s.hasFrench },
+        ],
+      },
+      {
+        title: 'secWork', fields: [
+          { id: 'canadianWorkYears', type: 'select', label: 'canadianWorkYears', options: YEARS_OPTIONS, num: true },
+          { id: 'highWageExp', type: 'select', label: 'highWageExp', hint: 'highWageExpHint', options: opts(['none', 'x13', 'x15', 'x20'], 'hw_'), visible: (s) => s.canadianWorkYears >= 1 },
+          { id: 'jobOffer', type: 'select', label: 'jobOffer', hint: 'jobOfferHint', options: () => [{ v: 'none', label: t('jo_none') }, ...['x13', 'x15', 'x20'].map((v) => ({ v, label: t('hw_' + v) }))] },
+          { id: 'foreignWorkYears', type: 'select', label: 'foreignWorkYears', options: () => [{ v: 0, label: t('fw_0') }, { v: 1, label: t('fw_1') }, { v: 3, label: t('fw_3') }], num: true },
+          { id: 'certificateOfQualification', type: 'switch', label: 'certificate' },
+        ],
+      },
+      {
+        title: 'secSpouse', visible: (s) => s.hasSpouse, fields: [
+          { id: 'spouseEducation', type: 'select', label: 'spouseEducation', options: opts(EDU_LEVELS, 'edu_') },
+          { id: 'spouseLang', type: 'clb4', label: 'spouseLang' },
+          { id: 'spouseWork', type: 'select', label: 'spouseWork', options: YEARS_OPTIONS, num: true },
+        ],
+      },
+      {
+        title: 'secAdditional', fields: [
+          { id: 'sibling', type: 'switch', label: 'sibling', hint: 'siblingHint' },
+          { id: 'canadianEducation', type: 'select', label: 'canadianEducation', options: opts(['none', 'short', 'long'], 'ce_') },
+          { id: 'pnp', type: 'switch', label: 'pnp' },
+        ],
+      },
+    ],
+    compute: computeCrs,
+    extras: renderCrsExtras,
+  },
+  owp: {
+    titleKey: 'owpTitle',
+    max: 132,
+    sections: [
+      {
+        title: 'secOffer', fields: [
+          { id: 'physician', type: 'switch', label: 'physician', hint: 'physicianHint' },
+          { id: 'noc', type: 'noc', label: 'noc', hint: 'nocHint' },
+          { id: 'teer', type: 'select', label: 'teer', options: () => [0, 1, 2, 3, 4, 5].map((v) => ({ v, label: `TEER ${v}` })), num: true },
+          { id: 'category', type: 'select', label: 'category', options: () => [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((v) => ({ v, label: t('cat' + v) })), num: true },
+          { id: 'wage', type: 'number', label: 'wage', unit: '$/h', min: 0, max: 500, step: 0.01, visible: (s) => !s.physician },
+          { id: 'region', type: 'select', label: 'region', options: opts(OWP_REGIONS, 'reg_') },
+        ],
+      },
+      {
+        title: 'secOntarioWork', fields: [
+          { id: 'monthsInPosition', type: 'number', label: (s) => (s.physician ? 'monthsInPractice' : 'monthsInPosition'), unit: 'months', min: 0, max: 600 },
+          { id: 'monthsInOntario', type: 'number', label: 'monthsInOntario', hint: 'monthsInOntarioHint', unit: 'months', min: 0, max: 600, visible: (s) => !s.physician && Number(s.monthsInPosition) < 6 },
+          { id: 'earnings', type: 'number', label: 'earnings', unit: '$', min: 0, max: 10000000, step: 1000 },
+          { id: 'status', type: 'segmented', label: 'status', options: opts(['work', 'study', 'none'], 'st_') },
+        ],
+      },
+      {
+        title: 'secOwpEdu', fields: [
+          { id: 'education', type: 'select', label: 'owpEducation', options: opts(OWP_EDU, 'oe_') },
+          { id: 'canadianCredentials', type: 'segmented', label: 'canadianCredentials', hint: 'credHint', options: () => [{ v: 0, label: '0' }, { v: 1, label: '1' }, { v: 2, label: t('cred2') }], num: true },
+        ],
+      },
+      {
+        title: 'secOwpLang', hint: 'owpLangHint', fields: [
+          { id: 'englishClb', type: 'select', label: 'englishClb', options: () => [{ v: 'none', label: t('noTest') }, ...CLB_OPTIONS()] },
+          { id: 'frenchClb', type: 'select', label: 'frenchClb', options: () => [{ v: 'none', label: t('noTest') }, ...CLB_OPTIONS()] },
+        ],
+      },
+    ],
+    compute: (s) => scoreOWP(owpInput(s)),
+    extras: renderOwpExtras,
+  },
+};
+
+// Breakdown labels that differ from the field labels.
+const ITEM_LABEL = {
+  pnp: 'pnpLabel', french: 'frenchBonus', owpEducation: 'owpEducationSec', wage: 'wageLabel', earnings: 'earningsLabel',
+  status: 'statusLabel', region: 'regionLabel', category: 'category', teer: 'teer',
+};
+const SECTION_LABEL = { owpEducation: 'owpEducationSec' };
+
+/* ------------------------------------------------------------------ */
+/* Rendering: fields                                                   */
+/* ------------------------------------------------------------------ */
+
+const labelOf = (f, s) => t(typeof f.label === 'function' ? f.label(s) : f.label);
+
+function renderField(f, s) {
+  const v = s[f.id];
+  const hint = f.hint ? `<div class="row-hint">${esc(t(f.hint))}</div>` : '';
+  const head = `<div class="row-text"><div class="row-label">${esc(labelOf(f, s))}</div>${hint}</div>`;
+  const attrs = `data-field="${f.id}" data-row="${f.id}"`;
+
+  switch (f.type) {
+    case 'switch':
+      return `<label class="row row-switch" data-row="${f.id}">${head}
+        <input type="checkbox" class="switch" data-field="${f.id}" ${v ? 'checked' : ''} role="switch"></label>`;
+    case 'select': {
+      const options = f.options().map((o) => `<option value="${esc(o.v)}" ${String(o.v) === String(v) ? 'selected' : ''}>${esc(o.label)}</option>`).join('');
+      const current = f.options().find((o) => String(o.v) === String(v));
+      return `<label class="row row-select" data-row="${f.id}">${head}
+        <span class="row-value"><span class="row-value-text">${esc(current ? current.label : '')}</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></span>
+        <select data-field="${f.id}" ${f.num ? 'data-num' : ''} aria-label="${esc(labelOf(f, s))}">${options}</select></label>`;
+    }
+    case 'segmented': {
+      const buttons = f.options().map((o) => `<button type="button" class="seg ${String(o.v) === String(v) ? 'on' : ''}"
+        data-seg="${f.id}" data-value="${esc(o.v)}" ${f.num ? 'data-num' : ''} aria-pressed="${String(o.v) === String(v)}">${esc(o.label)}</button>`).join('');
+      return `<div class="row row-stack" data-row="${f.id}">${head}<div class="segmented" role="group">${buttons}</div></div>`;
+    }
+    case 'number':
+      return `<label class="row row-number" data-row="${f.id}">${head}
+        <span class="num-wrap"><input type="number" inputmode="decimal" ${attrs} value="${esc(v)}" min="${f.min}" max="${f.max}" step="${f.step || 1}">
+        <span class="unit">${esc(t(f.unit))}</span></span></label>`;
+    case 'noc':
+      return `<label class="row row-number" data-row="${f.id}">${head}
+        <span class="num-wrap"><input type="text" inputmode="numeric" maxlength="5" placeholder="21232" ${attrs} value="${esc(v)}"></span></label>`;
+    case 'clb4': {
+      const abilities = ['reading', 'writing', 'speaking', 'listening'];
+      const cells = abilities.map((a, i) => {
+        const o = CLB_OPTIONS().map((c) => `<option value="${c.v}" ${Number(v[i]) === c.v ? 'selected' : ''}>${esc(c.label)}</option>`).join('');
+        return `<label class="clb-cell"><span>${esc(t(a))}</span><select data-clb="${f.id}" data-idx="${i}">${o}</select></label>`;
+      }).join('');
+      return `<div class="row row-stack" data-row="${f.id}">${head}<div class="clb-grid">${cells}</div></div>`;
+    }
+    default:
+      return '';
+  }
+}
+
+function renderSections(def, s) {
+  return def.sections.map((sec, i) => `
+    <section class="group" data-section="${i}">
+      <h2 class="group-title">${esc(t(sec.title))}</h2>
+      ${sec.hint ? `<p class="group-hint">${esc(t(sec.hint))}</p>` : ''}
+      <div class="card list">${sec.fields.map((f) => renderField(f, s)).join('')}</div>
+    </section>`).join('');
+}
+
+function applyVisibility(def, s) {
+  def.sections.forEach((sec, i) => {
+    const el = document.querySelector(`[data-section="${i}"]`);
+    if (el) el.hidden = sec.visible ? !sec.visible(s) : false;
+    sec.fields.forEach((f) => {
+      const row = document.querySelector(`[data-row="${f.id}"]`);
+      if (!row) return;
+      row.hidden = f.visible ? !f.visible(s) : false;
+      if (typeof f.label === 'function') $('.row-label', row).textContent = labelOf(f, s);
+    });
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Rendering: results                                                  */
+/* ------------------------------------------------------------------ */
+
+function bar(points, max) {
+  const pct = max ? Math.min(100, Math.round((points / max) * 100)) : 0;
+  return `<div class="bar"><span style="width:${pct}%"></span></div>`;
+}
+
+function renderBreakdown(result) {
+  return result.sections.filter((sec) => sec.max > 0).map((sec) => `
+    <div class="card bd-card">
+      <div class="bd-head"><span>${esc(t(SECTION_LABEL[sec.key] || sec.key))}</span>
+        <span class="bd-score">${fmt(sec.points)}<small> / ${fmt(sec.max)}</small></span></div>
+      ${sec.items.map((it) => `
+        <div class="bd-row">
+          <div class="bd-row-top"><span>${esc(t(ITEM_LABEL[it.key] || it.key))}</span><span>${fmt(it.points)}<small> / ${fmt(it.max)}</small></span></div>
+          ${bar(it.points, it.max)}
+        </div>`).join('')}
+    </div>`).join('');
+}
+
+function compareChip(score, cutoff) {
+  const diff = score - cutoff;
+  return diff >= 0
+    ? `<span class="chip ok">${esc(t('above'))} ${fmt(diff)}</span>`
+    : `<span class="chip no">${esc(t('below'))} ${fmt(-diff)}</span>`;
+}
+
+function renderCrsExtras(result, s) {
+  const pnpCard = s.pnp
+    ? `<p class="muted">${esc(t('pnpAlready'))}</p>`
+    : `<p>${esc(t('pnpProjectionText'))}</p><div class="big-num accent">${fmt(result.totalWithPnp)}</div>`;
+  const draws = EE_DRAWS.map((d) => `
+    <div class="draw-row">
+      <div><div class="draw-name">${esc(t('draw_' + d.type))}</div><div class="draw-meta">${esc(fmtDate(d.date))} · ${fmt(d.size)}</div></div>
+      <div class="draw-right"><div class="draw-score">${fmt(d.crs)}</div>${compareChip(d.type === 'pnp' && !s.pnp ? result.totalWithPnp : result.total, d.crs)}</div>
+    </div>`).join('');
+  return `
+    <h3 class="sub-title">${esc(t('pnpProjection'))}</h3>
+    <div class="card pad">${pnpCard}<p class="muted small">${esc(t('owpNotEe'))}</p></div>
+    <h3 class="sub-title">${esc(t('eeDraws'))}</h3>
+    <div class="card list">${draws}</div>`;
+}
+
+function renderOwpExtras(result) {
+  const draws = OWP_DRAWS.map((d) => `
+    <div class="draw-row">
+      <div><div class="draw-name">${esc(t('draw_' + d.type))} · TEER ${esc(d.teer)}</div><div class="draw-meta">${esc(fmtDate(d.date))} · ${fmt(d.size)}</div></div>
+      <div class="draw-right"><div class="draw-score">${fmt(d.score)}</div>${compareChip(result.total, d.score)}</div>
+    </div>`).join('');
+  return `
+    <h3 class="sub-title">${esc(t('owpDraws'))}</h3>
+    <div class="card list">${draws}</div>
+    <p class="muted small note">${esc(t('owpDrawNote'))}</p>`;
+}
+
+function renderResult(def, s) {
+  const result = def.compute(s);
+  return {
+    result,
+    html: `
+      <div class="card pad result-hero">
+        <div class="muted">${esc(t('yourScore'))}</div>
+        <div class="big-num">${fmt(result.total)}<small> / ${fmt(def.max)}</small></div>
+      </div>
+      <h3 class="sub-title">${esc(t('breakdown'))}</h3>
+      ${renderBreakdown(result)}
+      ${def.extras(result, s)}`,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Pages                                                               */
+/* ------------------------------------------------------------------ */
+
+let currentRoute = '';
+
+function heroHtml(title, sub) {
+  return `<div class="hero" id="hero"><h1>${esc(title)}</h1>${sub ? `<p>${esc(sub)}</p>` : ''}</div>`;
+}
+
+function footerHtml() {
+  return `
+    <footer class="foot">
+      <p>${esc(t('disclaimer'))}</p>
+      <p class="sources-title">${esc(t('sources'))}</p>
+      <ul>${SOURCES.map((src) => `<li><a href="${src.url}" target="_blank" rel="noopener">${esc(t(src.key))}</a></li>`).join('')}</ul>
+      <p>${esc(t('dataUpdated'))} ${esc(fmtDate(DATA_UPDATED))}</p>
+    </footer>`;
+}
+
+function renderHome() {
+  const crsLast = EE_DRAWS.find((d) => d.type === 'pnp');
+  const cecLast = EE_DRAWS.find((d) => d.type === 'cec');
+  const resLast = EE_DRAWS.find((d) => d.type === 'researchers');
+  const owpLast = OWP_DRAWS.find((d) => d.type === 'general');
+  $('#app').innerHTML = `
+    ${heroHtml(t('appName'), t('appTagline'))}
+    <div class="page">
+      <p class="intro">${esc(t('homeIntro'))}</p>
+      <h2 class="group-title">${esc(t('choose'))}</h2>
+      <div class="tiles">
+        <a class="card tile" href="#/crs">
+          <span class="tile-badge">${esc(t('crsShort'))}</span>
+          <span class="tile-title">${esc(t('crsTitle'))}</span>
+          <span class="tile-desc">${esc(t('crsDesc'))}</span>
+        </a>
+        <a class="card tile tile-alt" href="#/oinp">
+          <span class="tile-badge">${esc(t('owpShort'))}</span>
+          <span class="tile-title">${esc(t('owpTitle'))}</span>
+          <span class="tile-desc">${esc(t('owpDesc'))}</span>
+        </a>
+      </div>
+      <h2 class="group-title">${esc(t('latestCutoffs'))}</h2>
+      <div class="card list">
+        <div class="draw-row"><div><div class="draw-name">EE · ${esc(t('draw_researchers'))}</div><div class="draw-meta">${esc(fmtDate(resLast.date))} · ${fmt(resLast.size)}</div></div><div class="draw-score">${fmt(resLast.crs)}</div></div>
+        <div class="draw-row"><div><div class="draw-name">EE · ${esc(t('draw_cec'))}</div><div class="draw-meta">${esc(fmtDate(cecLast.date))}</div></div><div class="draw-score">${fmt(cecLast.crs)}</div></div>
+        <div class="draw-row"><div><div class="draw-name">EE · ${esc(t('draw_pnp'))}</div><div class="draw-meta">${esc(fmtDate(crsLast.date))}</div></div><div class="draw-score">${fmt(crsLast.crs)}</div></div>
+        <div class="draw-row"><div><div class="draw-name">OINP OWP · ${esc(t('draw_general'))}</div><div class="draw-meta">${esc(fmtDate(owpLast.date))}</div></div><div class="draw-score">${fmt(owpLast.score)}</div></div>
+      </div>
+      <h2 class="group-title">${esc(t('policyNews'))}</h2>
+      <div class="card list news">
+        <div class="news-row">${esc(t('news1'))}</div>
+        <div class="news-row">${esc(t('news2'))}</div>
+        <div class="news-row">${esc(t('news3'))}</div>
+      </div>
+      ${footerHtml()}
+    </div>`;
+  $('#scorebar').hidden = true;
+}
+
+function renderCalc(key) {
+  const def = CALCS[key];
+  const s = state[key];
+  $('#app').innerHTML = `
+    ${heroHtml(t(def.titleKey), '')}
+    <div class="page calc">
+      <form class="calc-form" id="calcForm" onsubmit="return false">
+        ${renderSections(def, s)}
+        <div class="reset-wrap"><button type="button" class="text-btn" id="resetBtn">${esc(t('reset'))}</button></div>
+      </form>
+      <aside class="calc-result" id="resultPanel" aria-live="polite"></aside>
+    </div>
+    <div class="page">${footerHtml()}</div>`;
+  applyVisibility(def, s);
+  updateResults(key);
+  $('#scorebar').hidden = false;
+}
+
+function updateResults(key) {
+  const def = CALCS[key];
+  const { result, html } = renderResult(def, state[key]);
+  $('#resultPanel').innerHTML = html;
+  if ($('#sheet').open) $('#sheetBody').innerHTML = html;
+  $('#scorebarValue').textContent = fmt(result.total);
+  $('#scorebarMax').textContent = ` / ${fmt(def.max)}`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Events                                                              */
+/* ------------------------------------------------------------------ */
+
+function routeKey() {
+  const h = location.hash.replace(/^#\/?/, '');
+  if (h === 'crs') return 'crs';
+  if (h === 'oinp') return 'owp';
+  return 'home';
+}
+
+function onFieldChange(key, id, value) {
+  const s = state[key];
+  s[id] = value;
+  if (id === 'noc') {
+    const parsed = parseNoc(value);
+    const input = $('[data-field="noc"]');
+    input.classList.toggle('invalid', value !== '' && !parsed);
+    if (parsed) {
+      s.teer = parsed.teer;
+      s.category = parsed.category;
+      syncSelect('teer', parsed.teer);
+      syncSelect('category', parsed.category);
+    }
+  }
+  save();
+  applyVisibility(CALCS[key], s);
+  updateResults(key);
+}
+
+function syncSelect(id, value) {
+  const sel = $(`select[data-field="${id}"]`);
+  if (!sel) return;
+  sel.value = String(value);
+  const text = sel.closest('.row').querySelector('.row-value-text');
+  if (text) text.textContent = sel.options[sel.selectedIndex]?.text || '';
+}
+
+function bindEvents() {
+  const app = $('#app');
+
+  app.addEventListener('input', (e) => {
+    const key = routeKey();
+    if (key === 'home') return;
+    const el = e.target;
+    if (el.matches('input[type="number"][data-field]')) {
+      const n = el.value === '' ? 0 : Number(el.value);
+      onFieldChange(key, el.dataset.field, Number.isFinite(n) ? n : 0);
+    } else if (el.matches('input[type="text"][data-field]')) {
+      el.value = el.value.replace(/\D/g, '').slice(0, 5);
+      onFieldChange(key, el.dataset.field, el.value);
+    }
+  });
+
+  app.addEventListener('change', (e) => {
+    const key = routeKey();
+    if (key === 'home') return;
+    const el = e.target;
+    if (el.matches('input[type="checkbox"][data-field]')) {
+      onFieldChange(key, el.dataset.field, el.checked);
+    } else if (el.matches('select[data-field]')) {
+      syncSelect(el.dataset.field, el.value);
+      onFieldChange(key, el.dataset.field, el.hasAttribute('data-num') ? Number(el.value) : el.value);
+    } else if (el.matches('select[data-clb]')) {
+      const arr = [...state[key][el.dataset.clb]];
+      arr[Number(el.dataset.idx)] = Number(el.value);
+      onFieldChange(key, el.dataset.clb, arr);
+    }
+  });
+
+  app.addEventListener('click', (e) => {
+    const key = routeKey();
+    const seg = e.target.closest('[data-seg]');
+    if (seg && key !== 'home') {
+      const group = seg.parentElement;
+      group.querySelectorAll('.seg').forEach((b) => { b.classList.toggle('on', b === seg); b.setAttribute('aria-pressed', String(b === seg)); });
+      onFieldChange(key, seg.dataset.seg, seg.hasAttribute('data-num') ? Number(seg.dataset.value) : seg.dataset.value);
+    }
+    if (e.target.closest('#resetBtn') && key !== 'home') {
+      state[key] = structuredClone(DEFAULTS[key]);
+      save();
+      renderCalc(key);
+    }
+  });
+
+  $('#backBtn').addEventListener('click', () => { location.hash = '#/'; });
+
+  $('#langBtn').addEventListener('click', () => {
+    setLang(getLang() === 'zh' ? 'en' : 'zh');
+    try { localStorage.setItem('prroad.lang', getLang()); } catch { /* ignore */ }
+    render(true);
+  });
+
+  $('#themeBtn').addEventListener('click', () => {
+    const order = ['auto', 'light', 'dark'];
+    const cur = document.documentElement.dataset.theme || 'auto';
+    const next = order[(order.indexOf(cur) + 1) % order.length];
+    if (next === 'auto') delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = next;
+    try { localStorage.setItem('prroad.theme', next); } catch { /* ignore */ }
+    updateChrome();
+  });
+
+  $('#detailsBtn').addEventListener('click', () => {
+    const key = routeKey();
+    if (key === 'home') return;
+    $('#sheetBody').innerHTML = renderResult(CALCS[key], state[key]).html;
+    $('#sheet').showModal();
+  });
+  $('#sheetClose').addEventListener('click', () => $('#sheet').close());
+  $('#sheet').addEventListener('click', (e) => { if (e.target === $('#sheet')) $('#sheet').close(); });
+
+  window.addEventListener('hashchange', () => render());
+}
+
+/* ------------------------------------------------------------------ */
+/* Chrome: toolbar, collapsing title                                   */
+/* ------------------------------------------------------------------ */
+
+let heroObserver;
+
+function updateChrome() {
+  const key = routeKey();
+  const lang = getLang();
+  document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+  document.title = `${t('appName')} · ${key === 'home' ? t('appTagline') : t(CALCS[key].titleKey)}`;
+  $('#langGlyph').textContent = lang === 'zh' ? 'EN' : '中';
+  $('#langBtn').setAttribute('aria-label', t('language'));
+  const theme = document.documentElement.dataset.theme || 'auto';
+  const themeLabel = { auto: 'themeAuto', light: 'themeLight', dark: 'themeDark' }[theme];
+  $('#themeBtn').setAttribute('aria-label', `${t('theme')}: ${t(themeLabel)}`);
+  $('#themeBtn').title = `${t('theme')}: ${t(themeLabel)}`;
+  $('#backBtn').hidden = key === 'home';
+  $('#backBtn').setAttribute('aria-label', t('back'));
+  $('#toolbarTitle').textContent = key === 'home' ? t('appName') : t(CALCS[key].titleKey);
+  $('#scorebarLabel').textContent = t('yourScore');
+  $('#detailsBtn').textContent = t('details');
+  $('#sheetTitle').textContent = t('breakdown');
+  $('#sheetClose').textContent = t('close');
+}
+
+function observeHero() {
+  heroObserver?.disconnect();
+  const hero = $('#hero h1');
+  if (!hero) return;
+  heroObserver = new IntersectionObserver(([entry]) => {
+    $('#toolbar').classList.toggle('collapsed', !entry.isIntersecting);
+  }, { rootMargin: '-56px 0px 0px 0px' });
+  heroObserver.observe(hero);
+}
+
+function render(keepScroll = false) {
+  const key = routeKey();
+  const y = window.scrollY;
+  if ($('#sheet').open) $('#sheet').close();
+  if (key === 'home') renderHome(); else renderCalc(key);
+  updateChrome();
+  observeHero();
+  if (keepScroll && key === currentRoute) window.scrollTo(0, y);
+  else window.scrollTo(0, 0);
+  currentRoute = key;
+}
+
+/* ------------------------------------------------------------------ */
+/* Boot                                                                */
+/* ------------------------------------------------------------------ */
+
+try {
+  const saved = localStorage.getItem('prroad.lang');
+  setLang(saved || 'zh');
+} catch { setLang('zh'); }
+bindEvents();
+render();
