@@ -25,7 +25,8 @@ node --test tests/*.test.mjs
 ## 更新数据
 
 - 打分规则：`js/scoring.js`
-- 最新抽签分数线：`js/data.js`
+- Express Entry 抽签历史：运行 `node scripts/update-ee-history.mjs`，从 IRCC 官方数据重新生成 `js/ee-history.js`（保留近 400 天）
+- 安省 OWP 抽签：手动更新 `js/data.js` 里的 `OWP_DRAWS`（来源：ontario.ca「Invitations to apply to the OINP」），同时更新 `DATA_UPDATED`
 - 文案（中/英）：`js/i18n.js`
 
 推送到 `main` 后，GitHub Actions 会自动部署到 GitHub Pages（需要在仓库 Settings → Pages 里把 Source 设为 “GitHub Actions”）。
