@@ -105,3 +105,15 @@ test('OWP uses the higher of English and French', () => {
   assert.equal(r.sections[2].items[0].points, 15);
   assert.equal(r.sections[2].items[1].points, 10);
 });
+
+test('crsAgePoints matches the CRS age table and the score', async () => {
+  const { crsAgePoints } = await import('../js/scoring.js');
+  assert.equal(crsAgePoints(16, false), 0);
+  assert.equal(crsAgePoints(17, false), 0);
+  assert.equal(crsAgePoints(18, false), 99);
+  assert.equal(crsAgePoints(25, false), 110);
+  assert.equal(crsAgePoints(25, true), 100);
+  assert.equal(crsAgePoints(44, false), 6);
+  assert.equal(crsAgePoints(45, false), 0);
+  assert.equal(crsAgePoints(70, true), 0);
+});

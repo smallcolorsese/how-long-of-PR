@@ -480,6 +480,115 @@ button { font: inherit; color: inherit; }
 .num-wrap input.invalid { color: var(--no); }
 .unit { color: var(--text-2); font-size: 14px; font-weight: 700; }
 
+/* age: round stepper on desktop, snapping ruler on phones */
+.row-age {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 14px;
+}
+.age-pts { display: inline-block; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.age-stepper {
+  display: flex; align-items: center; gap: 4px;
+  background: var(--bg);
+  border-radius: 999px;
+  padding: 4px;
+}
+.age-btn {
+  flex: none;
+  width: 44px; height: 44px;
+  border: 0; border-radius: 50%;
+  background: var(--card);
+  color: var(--deep);
+  display: grid; place-items: center;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(15, 76, 99, 0.14);
+  touch-action: manipulation;
+  -webkit-user-select: none; user-select: none;
+  transition: transform .16s var(--ease-out), background-color .2s ease, opacity .2s ease;
+}
+.age-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linecap: round; pointer-events: none; }
+.age-btn:active { transform: scale(.9); background: var(--card-press); }
+@media (hover: hover) { .age-btn:hover { background: var(--card-press); } }
+.age-btn[aria-disabled="true"] { opacity: .35; cursor: default; transform: none; }
+.age-btn:focus-visible { outline: 3px solid var(--buoy); outline-offset: 1px; }
+.age-value { display: flex; align-items: baseline; justify-content: center; gap: 2px; min-width: 64px; cursor: text; }
+.age-input {
+  width: 2.4ch;
+  border: 0; border-radius: 10px;
+  background: transparent;
+  padding: 0; margin: 0;
+  color: var(--deep);
+  font: inherit; font-size: 22px; font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  caret-color: var(--buoy);
+  outline: none;
+}
+.age-input:focus { background: var(--accent-soft); }
+.age-input:focus-visible { box-shadow: 0 0 0 3px var(--buoy); }
+.age-input.invalid { color: var(--no); }
+
+.age-ruler-box {
+  grid-column: 1 / -1;
+  position: relative;
+  height: 84px;
+  background: var(--bg);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  display: none;
+}
+.age-ruler-box:has(.age-ruler:focus-visible) { box-shadow: 0 0 0 3px var(--buoy); }
+.age-ruler {
+  height: 100%;
+  display: flex; align-items: stretch;
+  overflow-x: auto; overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  cursor: grab;
+  outline: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent);
+}
+.age-ruler::-webkit-scrollbar { display: none; }
+.age-ruler.dragging { cursor: grabbing; scroll-snap-type: none; }
+/* Half a box of space at each end, so the first and last year can sit under the centre mark. */
+.age-ruler::before, .age-ruler::after { content: ""; flex: none; width: calc(50% - 22px); }
+.age-tick {
+  flex: none;
+  width: 44px;
+  scroll-snap-align: center;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+  gap: 6px;
+  padding-bottom: 10px;
+  -webkit-user-select: none; user-select: none;
+}
+.age-tick b { font-size: 15px; font-weight: 700; color: var(--text-2); font-variant-numeric: tabular-nums; line-height: 1; transition: font-size .15s var(--ease-out), color .15s ease; }
+.age-tick i { width: 3px; height: 12px; border-radius: 2px; background: var(--track); }
+.age-tick.five i { height: 18px; background: var(--switch-off); }
+.age-tick.pts i { background: var(--water-top); opacity: .6; }
+.age-tick.on b { font-size: 30px; font-weight: 900; color: var(--deep); }
+.age-tick.on i { width: 4px; height: 22px; background: var(--buoy); opacity: 1; }
+.age-ruler-mark {
+  position: absolute; left: 50%; top: 0;
+  width: 14px; height: 8px; margin-left: -7px;
+  background: var(--buoy);
+  border-radius: 0 0 8px 8px;
+  pointer-events: none;
+}
+
+@media (max-width: 767px) {
+  .age-ruler-box { display: block; }
+  .age-stepper { background: transparent; padding: 0; }
+  .age-btn { display: none; }
+  .age-input { font-size: 28px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .age-btn, .age-tick b { transition: none; }
+}
+
 /* segmented control */
 .segmented {
   display: flex;
