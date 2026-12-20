@@ -46,8 +46,17 @@ jobs:
       - name: Collect site files
         run: |
           mkdir _site
-          cp -r index.html css js _site/
+          cp -r index.html css js fonts _site/
           touch _site/.nojekyll
+      # GitHub Pages lets browsers cache files for 10 minutes, and a fresh page
+      # with stale scripts (or the reverse) renders the old design. Stamp every
+      # CSS and script URL with the commit so each deploy is fetched as a whole.
+      - name: Stamp asset URLs with the commit
+        run: |
+          V=$(git rev-parse --short=12 HEAD)
+          sed -i -E "s#(href=\"css/style\.css)\"#\1?v=$V\"#; s#(src=\"js/app\.js)\"#\1?v=$V\"#" _site/index.html
+          sed -i -E "s#(from '\./[a-z0-9-]+\.js)'#\1?v=$V'#g" _site/js/*.js
+          grep -c "?v=$V" _site/index.html _site/js/*.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
