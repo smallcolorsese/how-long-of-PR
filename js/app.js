@@ -4,6 +4,8 @@ import { OWP_DRAWS, SOURCES, DATA_UPDATED } from './data.js';
 import { EE_HISTORY, EE_HISTORY_LATEST } from './ee-history.js';
 import { DEFAULTS, sanitize } from './state.js';
 import { drawTrend } from './chart.js';
+import { drawGauge } from './gauge.js';
+import { countUp } from './motion.js';
 
 /* ------------------------------------------------------------------ */
 /* State                                                               */
@@ -350,7 +352,7 @@ function drawItem(key, title, latest, chip = '') {
     </details>`;
 }
 
-function fillTrend(panel) {
+function fillTrend(panel, animate = false) {
   const key = panel.dataset.trend;
   const days = drawRange.get(key) || 90;
   const all = history(key);
@@ -384,8 +386,10 @@ function fillTrend(panel) {
     const host = document.createElement('div');
     host.className = 'trend-host';
     panel.append(host);
+    const mine = key.startsWith('ee') ? computeCrs(state.crs).total : CALCS.owp.compute(state.owp).total;
     drawTrend(host, pts, {
-      from, to, fmtDate, fmtShort, fmtNum: fmt,
+      from, to, fmtDate, fmtShort, fmtNum: fmt, animate,
+      mark: { value: mine, label: `${t('yourScore')} ${fmt(mine)}` },
       scoreLabel: t('pointsShort'), sizeLabel: t('people'),
       ariaLabel: `${t('trendAria')} ${pts.map((p) => `${fmtDate(p.date)} ${p.value}`).join('; ')}`,
     });
@@ -488,16 +492,63 @@ function footerHtml() {
     </footer>`;
 }
 
+// Cut-offs shown on the home gauge, most useful first.
+function gaugeCutoffs() {
+  const picks = [];
+  const add = (type, note) => {
+    const d = EE_LATEST_BY_TYPE[type];
+    if (d && !picks.some((p) => p.type === type)) picks.push({ type, value: d.crs, name: t('draw_' + type), note });
+  };
+  add('cec');
+  add('pnp', t('pnpIncl'));
+  EE_LATEST.slice(0, 6).forEach((d) => { if (d.size >= 100) add(d.type); });
+  return picks;
+}
+
+function fillGauge(animate) {
+  const host = $('#gauge');
+  if (!host) return;
+  const score = computeCrs(state.crs).total;
+  const cutoffs = gaugeCutoffs();
+  drawGauge(host, {
+    score, cutoffs, animate, fmtNum: fmt,
+    youLabel: t('gaugeYou'), clearedLabel: t('gaugeCleared'), sep: t('gaugeSep'),
+    gapLabel: (n) => t('gapShort').replace('{n}', fmt(n)),
+    ariaLabel: `${t('gaugeAria').replace('{score}', fmt(score))} ${cutoffs.map((c) => `${c.name} ${c.value}`).join('; ')}`,
+  });
+}
+
 function renderHome() {
   const owpLast = OWP_DRAWS.find((d) => d.type === 'general');
   const homeRows = ['researchers', 'cec', 'pnp'].map((type) => {
     const d = EE_LATEST.find((x) => x.type === type);
     return d ? drawItem(`ee:${type}`, `EE · ${t('draw_' + type)}`, { date: d.date, size: d.size, value: d.crs }) : '';
   }).join('') + drawItem('owp:general:0-3', `OINP OWP · ${t('draw_general')}`, { date: owpLast.date, size: owpLast.size, value: owpLast.score });
+  const markCard = (name, d, value) => `
+    <div class="mark"><p>${esc(name)}</p><b>${fmt(value)}</b><small>${esc(fmtDate(d.date))} · ${fmt(d.size)} ${esc(t('people'))}</small></div>`;
+  const cec = EE_LATEST_BY_TYPE.cec;
+  const pnp = EE_LATEST_BY_TYPE.pnp;
   $('#app').innerHTML = `
-    ${heroHtml(t('appName'), t('appTagline'))}
+    <section class="home-hero">
+      <div class="home-copy">
+        <h1 id="hero"><span>${esc(t('heroLine1'))}</span><span>${esc(t('heroLine2'))}</span></h1>
+        <p class="lede">${esc(t('heroLede'))}</p>
+        <div class="cta-row">
+          <a class="btn btn-buoy" href="#/crs">${esc(t('ctaCrs'))}</a>
+          <a class="btn btn-line" href="#/oinp">${esc(t('ctaOwp'))}</a>
+        </div>
+        <div class="marks">
+          ${cec ? markCard(t('draw_cec'), cec, cec.crs) : ''}
+          ${pnp ? markCard(t('draw_pnp'), pnp, pnp.crs) : ''}
+          ${markCard(`OWP ${t('draw_general')}`, owpLast, owpLast.score)}
+        </div>
+      </div>
+      <figure class="gauge-panel">
+        <div class="gauge" id="gauge"></div>
+        <figcaption>${esc(t('gaugeHint'))}</figcaption>
+      </figure>
+    </section>
     <div class="page">
-      <p class="intro">${esc(t('homeIntro'))}</p>
       <h2 class="group-title">${esc(t('choose'))}</h2>
       <div class="tiles">
         <a class="card tile" href="#/crs">
@@ -512,6 +563,7 @@ function renderHome() {
         </a>
       </div>
       <h2 class="group-title">${esc(t('latestCutoffs'))}</h2>
+      <p class="muted small note">${esc(t('tapForTrend'))}</p>
       <div class="card list">${homeRows}</div>
       <h2 class="group-title">${esc(t('policyNews'))}</h2>
       <div class="card list news">
@@ -522,6 +574,7 @@ function renderHome() {
       ${footerHtml()}
     </div>`;
   $('#scorebar').hidden = true;
+  fillGauge(true);
   fillOpenTrends();
 }
 
@@ -549,9 +602,28 @@ function updateResults(key) {
   $('#resultPanel').innerHTML = html;
   fillOpenTrends($('#resultPanel'));
   if ($('#sheet').open) { $('#sheetBody').innerHTML = html; fillOpenTrends($('#sheetBody')); }
-  $('#scorebarValue').textContent = fmt(result.total);
+  const prev = lastTotals[key] ?? result.total;
+  lastTotals[key] = result.total;
+  countUp($('#scorebarValue'), prev, result.total, fmt, 600);
   $('#scorebarMax').textContent = ` / ${fmt(def.max)}`;
+  const ref = key === 'crs'
+    ? (EE_LATEST_BY_TYPE.cec && { name: 'CEC', cut: EE_LATEST_BY_TYPE.cec.crs })
+    : { name: `OWP ${t('draw_general')}`, cut: OWP_DRAWS.find((d) => d.type === 'general').score };
+  const gap = $('#scorebarGap');
+  if (ref) {
+    const diff = result.total - ref.cut;
+    gap.textContent = t(diff >= 0 ? 'aboveTo' : 'gapTo').replace('{name}', ref.name).replace('{cut}', fmt(ref.cut)).replace('{n}', fmt(Math.abs(diff)));
+  }
+  gap.hidden = !ref;
+  // A swell runs across the water whenever the score moves.
+  if (prev !== result.total) {
+    const bar = $('#scorebar');
+    bar.classList.remove('swell');
+    void bar.offsetWidth;
+    bar.classList.add('swell');
+  }
 }
+const lastTotals = {};
 
 /* ------------------------------------------------------------------ */
 /* Events                                                              */
@@ -676,7 +748,7 @@ function bindEvents() {
   document.addEventListener('toggle', (e) => {
     const d = e.target;
     if (!(d instanceof HTMLDetailsElement) || !d.matches('details.draw')) return;
-    if (d.open) { openDraws.add(d.dataset.draw); fillTrend($('.trend', d)); } else openDraws.delete(d.dataset.draw);
+    if (d.open) { openDraws.add(d.dataset.draw); fillTrend($('.trend', d), true); } else openDraws.delete(d.dataset.draw);
   }, true);
   document.addEventListener('click', (e) => {
     const b = e.target.closest('.trend [data-range]');
@@ -684,11 +756,11 @@ function bindEvents() {
     const panel = b.closest('.trend');
     drawRange.set(panel.dataset.trend, Number(b.dataset.range));
     document.querySelectorAll(`.trend[data-trend="${CSS.escape(panel.dataset.trend)}"]`).forEach((p) => {
-      if (p.closest('details').open) fillTrend(p);
+      if (p.closest('details').open) fillTrend(p, true);
     });
   });
   let resizeTimer;
-  window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => fillOpenTrends(), 150); });
+  window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { fillOpenTrends(); if ($('#gauge')) fillGauge(false); }, 150); });
 
   window.addEventListener('hashchange', () => render());
 }
@@ -713,12 +785,16 @@ function updateChrome() {
   // Browser UI colour follows a manually chosen theme too, not only the system one.
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
     const dark = theme === 'auto' ? m.media.includes('dark') : theme === 'dark';
-    m.content = dark ? '#000000' : '#f4f4f6';
+    m.content = dark ? '#0d2a36' : '#eaf3f4';
   });
   $('#backBtn').hidden = key === 'home';
+  $('#brand').hidden = key !== 'home';
   $('#backBtn').setAttribute('aria-label', t('back'));
-  $('#toolbarTitle').textContent = key === 'home' ? t('appName') : t(CALCS[key].titleKey);
+  $('#toolbarTitle').textContent = key === 'home' ? '' : t(CALCS[key].titleKey);
+  $('#brandName').textContent = t('appName');
+  $('#brand').setAttribute('aria-label', `${t('appName')} · ${t('homeLink')}`);
   $('#scorebarLabel').textContent = t('yourScore');
+  $('#scorebar').setAttribute('aria-label', t('yourScore'));
   $('#detailsBtn').textContent = t('details');
   $('#sheetTitle').textContent = t('breakdown');
   $('#sheetClose').textContent = t('close');
@@ -726,7 +802,7 @@ function updateChrome() {
 
 function observeHero() {
   heroObserver?.disconnect();
-  const hero = $('#hero h1');
+  const hero = $('#hero h1') || $('h1#hero');
   if (!hero) return;
   heroObserver = new IntersectionObserver(([entry]) => {
     $('#toolbar').classList.toggle('collapsed', !entry.isIntersecting);

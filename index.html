@@ -5,9 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>PR 之路 · 安大略移民打分</title>
   <meta name="description" content="按 2026 年现行政策计算 Express Entry CRS 分数和安省 OINP Ontario Workforce Priority 分数。">
-  <meta name="theme-color" content="#f4f4f6" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='20' fill='%23387cf6'/%3E%3Cpath d='M32 12l4 10 8-4-3 10 9 2-8 6 3 4H19l3-4-8-6 9-2-3-10 8 4z' fill='%23fff'/%3E%3Crect x='30' y='42' width='4' height='10' rx='2' fill='%23fff'/%3E%3C/svg%3E">
+  <meta name="theme-color" content="#eaf3f4" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d2a36" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3E%3Ccircle cx='15' cy='15' r='15' fill='%230F4C63'/%3E%3Cpath d='M2 17c3-2 6-2 9 0s6 2 9 0 6-2 9 0v1a14 14 0 0 1-27 0z' fill='%235FA8C0'/%3E%3Ccircle cx='15' cy='10.5' r='3.5' fill='%23F2B705'/%3E%3C/svg%3E">
+  <link rel="preload" href="fonts/nunito-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
   <script>
     // Apply the saved theme before first paint.
@@ -25,6 +26,10 @@
     <button class="icon-btn" id="backBtn" hidden aria-label="返回">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 4.5 8 12l7.5 7.5" /></svg>
     </button>
+    <a class="brand" id="brand" href="#/">
+      <svg viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="15" class="logo-sea"/><path d="M2 17c3-2 6-2 9 0s6 2 9 0 6-2 9 0v1a14 14 0 0 1-27 0z" class="logo-wave"/><circle cx="15" cy="10.5" r="3.5" class="logo-sun"/></svg>
+      <span id="brandName"></span>
+    </a>
     <div class="toolbar-title" id="toolbarTitle"></div>
     <div class="toolbar-actions">
       <button class="icon-btn" id="langBtn" aria-label="Language">
@@ -36,15 +41,20 @@
     </div>
   </header>
   <main id="app"></main>
-  <div class="scorebar" id="scorebar" hidden>
+  <aside class="scorebar" id="scorebar" hidden>
+    <svg class="scorebar-wave" viewBox="0 0 800 40" preserveAspectRatio="none" aria-hidden="true">
+      <path class="sw-back" d="M0 20 C100 8 100 8 200 20 S300 32 400 20 C500 8 500 8 600 20 S700 32 800 20 V40 H0z"/>
+      <path class="sw-front" d="M0 26 C100 17 100 17 200 26 S300 35 400 26 C500 17 500 17 600 26 S700 35 800 26 V40 H0z"/>
+    </svg>
     <div class="scorebar-inner">
       <div>
         <div class="scorebar-label" id="scorebarLabel"></div>
         <div class="scorebar-value"><span id="scorebarValue">0</span><small id="scorebarMax"></small></div>
+        <div class="scorebar-gap" id="scorebarGap" hidden></div>
       </div>
       <button class="pill-btn" id="detailsBtn"></button>
     </div>
-  </div>
+  </aside>
   <dialog class="sheet" id="sheet">
     <div class="sheet-handle"></div>
     <div class="sheet-head">

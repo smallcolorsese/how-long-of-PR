@@ -474,6 +474,41 @@ Object.assign(STRINGS.en, {
   srcOinpItas: 'Ontario: OINP invitations',
 });
 
+Object.assign(STRINGS.zh, {
+  heroLine1: '你的分数，',
+  heroLine2: '涨到哪条线了？',
+  heroLede: '填一张表，算出联邦快速通道的 CRS 分或安省 OINP 的 OWP 分，再跟最近每一轮抽签的分数线比一比。',
+  ctaCrs: '算我的 CRS 分',
+  ctaOwp: '算 OINP 分',
+  gaugeYou: '你现在的 CRS',
+  gaugeHint: '水面是你在 CRS 计算器里填出的分数，横线是最近每类抽签的分数线。改一下计算器里的信息，水位就会跟着变。',
+  gaugeCleared: '已经淹过',
+  gaugeSep: '，',
+  pnpIncl: '含提名加分 600',
+  gapShort: '差 {n}',
+  gapTo: '离 {name} {cut} 分还差 {n} 分',
+  aboveTo: '比 {name} {cut} 分高 {n} 分',
+  gaugeAria: '你的 CRS 分数 {score}，最近分数线：',
+  homeLink: '首页',
+});
+Object.assign(STRINGS.en, {
+  heroLine1: 'How high has',
+  heroLine2: 'your score risen?',
+  heroLede: 'Fill in one form to get your Express Entry CRS or Ontario OWP score, then hold it up against the cut-off of every recent draw.',
+  ctaCrs: 'Calculate my CRS',
+  ctaOwp: 'Calculate my OINP score',
+  gaugeYou: 'Your CRS now',
+  gaugeHint: 'The water is the score from your CRS calculator; each line is the latest cut-off of a draw type. Change your answers in the calculator and the level follows.',
+  gaugeCleared: 'cleared',
+  gaugeSep: ', ',
+  pnpIncl: 'includes 600 for nomination',
+  gapShort: '{n} to go',
+  gapTo: '{n} points below {name} ({cut})',
+  aboveTo: '{n} points above {name} ({cut})',
+  gaugeAria: 'Your CRS score {score}. Recent cut-offs:',
+  homeLink: 'Home',
+});
+
 let lang = 'zh';
 export function setLang(l) { lang = STRINGS[l] ? l : 'zh'; }
 export function getLang() { return lang; }
