@@ -26,6 +26,7 @@ node --test tests/*.test.mjs
 
 - 打分规则：`js/scoring.js`
 - Express Entry 抽签历史：运行 `node scripts/update-ee-history.mjs`，从 IRCC 官方数据重新生成 `js/ee-history.js`（保留近 400 天）
+- 自动更新：`.github/workflows/update-draws.yml` 每天 UTC 14:17（多伦多冬令时上午 9:17）运行一次，也可以在 Actions 页面手动触发。有新的 Express Entry 抽签就自动开一个 PR，没有变化就什么也不做。需要在 Settings → Actions → General → Workflow permissions 里勾选“Allow GitHub Actions to create and approve pull requests”。
 - 安省 OWP 抽签：手动更新 `js/data.js` 里的 `OWP_DRAWS`（来源：ontario.ca「Invitations to apply to the OINP」），同时更新 `DATA_UPDATED`
 - 文案（中/英）：`js/i18n.js`
 
