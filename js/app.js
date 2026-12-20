@@ -639,7 +639,7 @@ function renderCalc(key) {
   $('#app').innerHTML = `
     <div class="page calc">
       <div class="calc-main">
-        <form class="calc-form" id="calcForm" onsubmit="return false">
+        <form class="calc-form" id="calcForm">
           ${heroHtml(t(def.titleKey), '')}
           ${renderSections(def, s)}
           <div class="reset-wrap"><button type="button" class="text-btn" id="resetBtn">${esc(t('reset'))}</button></div>
@@ -648,6 +648,8 @@ function renderCalc(key) {
       </div>
       <aside class="calc-result" id="resultPanel" aria-live="polite"></aside>
     </div>`;
+  // Enter in a field must not submit (and reload) the page. Kept out of the markup so the CSP needs no inline handlers.
+  $('#calcForm').addEventListener('submit', (e) => e.preventDefault());
   applyVisibility(def, s);
   updateResults(key);
   $('#scorebar').hidden = false;

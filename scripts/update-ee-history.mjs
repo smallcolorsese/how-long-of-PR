@@ -34,7 +34,25 @@ export function typeOf(name) {
   return null;
 }
 
+// The downloaded data ends up inside a JavaScript file, so refuse anything that is not
+// shaped like a real round instead of writing it out.
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const fail = (r, why) => { throw new Error(`Unexpected round ${JSON.stringify(r).slice(0, 200)}: ${why}`); };
+function checkDate(r) {
+  if (!r || typeof r !== 'object') fail(r, 'not an object');
+  if (typeof r.drawDate !== 'string' || !DATE_RE.test(r.drawDate) || Number.isNaN(Date.parse(r.drawDate))) fail(r, 'bad drawDate');
+}
+// Only rounds the site keeps are checked in full, so an odd value in an old round can't stop the update.
+export function checkRound(r) {
+  checkDate(r);
+  if (typeof r.drawName !== 'string' || r.drawName.length > 200) fail(r, 'bad drawName');
+  for (const k of ['drawNumber', 'drawSize', 'drawCRS']) {
+    if (!/^[\d,]{1,9}$/.test(String(r[k]).trim())) fail(r, `bad ${k}`);
+  }
+}
+
 export function buildHistory(rounds, keepDays = KEEP_DAYS) {
+  rounds.forEach(checkDate);
   const latest = rounds.map((r) => r.drawDate).sort().at(-1);
   const cutoff = new Date(Date.parse(latest) - keepDays * 86400000).toISOString().slice(0, 10);
   const byType = {};
@@ -42,6 +60,7 @@ export function buildHistory(rounds, keepDays = KEEP_DAYS) {
     if (r.drawDate < cutoff) continue;
     const type = typeOf(r.drawName);
     if (!type) continue;
+    checkRound(r);
     (byType[type] ||= []).push({
       n: Number(r.drawNumber),
       date: r.drawDate,
