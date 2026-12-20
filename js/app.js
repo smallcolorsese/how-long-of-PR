@@ -73,12 +73,29 @@ function crsInput(s, firstIsFrench) {
 }
 
 // With both English and French results, use whichever language as first official language gives the higher score.
+// firstLangIs records which language ended up as first official language ('en', 'fr' or null).
 function computeCrs(s) {
-  if (s.hasEnglish && !s.hasFrench) return scoreCRS(crsInput(s, false));
-  if (s.hasFrench && !s.hasEnglish) return scoreCRS(crsInput(s, true));
+  if (s.hasEnglish && !s.hasFrench) return { ...scoreCRS(crsInput(s, false)), firstLangIs: 'en' };
+  if (s.hasFrench && !s.hasEnglish) return { ...scoreCRS(crsInput(s, true)), firstLangIs: 'fr' };
+  if (!s.hasEnglish && !s.hasFrench) return { ...scoreCRS(crsInput(s, false)), firstLangIs: null };
   const en = scoreCRS(crsInput(s, false));
   const fr = scoreCRS(crsInput(s, true));
-  return fr.total > en.total ? fr : en;
+  return fr.total > en.total ? { ...fr, firstLangIs: 'fr' } : { ...en, firstLangIs: 'en' };
+}
+
+// Notes shown under breakdown rows of the CRS calculator.
+function crsNotes(s, result) {
+  if (!('firstLangIs' in result)) return {};
+  const notes = { labels: {}, text: {} };
+  const name = (l) => t('langUsed').replace('{lang}', t(l === 'fr' ? 'langFr' : 'langEn'));
+  if (result.firstLangIs) {
+    notes.labels.firstLang = name(result.firstLangIs);
+    if (s.hasEnglish && s.hasFrench) notes.labels.secondLang = name(result.firstLangIs === 'fr' ? 'en' : 'fr');
+  }
+  const frPts = result.sections.find((x) => x.key === 'additional').items.find((x) => x.key === 'french').points;
+  const status = frPts >= 50 ? 'french50' : frPts >= 25 ? (s.hasEnglish ? 'french25Low' : 'french25None') : s.hasFrench ? 'french0Low' : 'french0None';
+  notes.text.french = [t(status), t('frenchRule')];
+  return notes;
 }
 
 // Self-employed physicians (NOC 31100, 31101, 31102) are always TEER 1, category 3.
@@ -104,7 +121,7 @@ const CALCS = {
         ],
       },
       {
-        title: 'secLanguage', hint: 'clbHint', fields: [
+        title: 'secLanguage', hint: ['clbHint', 'cecLangHint'], fields: [
           { id: 'hasEnglish', type: 'switch', label: 'hasEnglish' },
           { id: 'englishClb', type: 'clb4', label: 'englishScores', visible: (s) => s.hasEnglish },
           { id: 'hasFrench', type: 'switch', label: 'hasFrench', hint: 'langAutoHint' },
@@ -239,7 +256,7 @@ function renderSections(def, s) {
   return def.sections.map((sec, i) => `
     <section class="group" data-section="${i}">
       <h2 class="group-title">${esc(t(sec.title))}</h2>
-      ${sec.hint ? `<p class="group-hint">${esc(t(sec.hint))}</p>` : ''}
+      ${[].concat(sec.hint || []).map((h) => `<p class="group-hint">${esc(t(h))}</p>`).join('')}
       <div class="card list">${sec.fields.map((f) => renderField(f, s)).join('')}</div>
     </section>`).join('');
 }
@@ -266,15 +283,18 @@ function bar(points, max) {
   return `<div class="bar"><span style="width:${pct}%"></span></div>`;
 }
 
-function renderBreakdown(result) {
+function renderBreakdown(result, notes = {}) {
+  const labels = notes.labels || {};
+  const text = notes.text || {};
   return result.sections.filter((sec) => sec.max > 0).map((sec) => `
     <div class="card bd-card">
       <div class="bd-head"><span>${esc(t(SECTION_LABEL[sec.key] || sec.key))}</span>
         <span class="bd-score">${fmt(sec.points)}<small> / ${fmt(sec.max)}</small></span></div>
       ${sec.items.map((it) => `
         <div class="bd-row">
-          <div class="bd-row-top"><span>${esc(t(ITEM_LABEL[it.key] || it.key))}</span><span>${fmt(it.points)}<small> / ${fmt(it.max)}</small></span></div>
+          <div class="bd-row-top"><span>${esc(t(ITEM_LABEL[it.key] || it.key))}${labels[it.key] ? esc(labels[it.key]) : ''}</span><span>${fmt(it.points)}<small> / ${fmt(it.max)}</small></span></div>
           ${bar(it.points, it.max)}
+          ${text[it.key] ? `<div class="bd-note">${text[it.key].map((x, i) => `<p${i ? ' class="muted"' : ''}>${esc(x)}</p>`).join('')}</div>` : ''}
         </div>`).join('')}
     </div>`).join('');
 }
@@ -500,7 +520,7 @@ function renderResult(def, s) {
         </div>
       </div>
       <h3 class="sub-title">${esc(t('breakdown'))}</h3>
-      ${renderBreakdown(result)}
+      ${renderBreakdown(result, crsNotes(s, result))}
       ${def.extras(result, s)}`,
   };
 }
