@@ -31,7 +31,8 @@ function niceTicks(min, max, count = 4) {
 export function drawTrend(host, points, opts) {
   host.textContent = '';
   const width = Math.max(260, Math.round(host.clientWidth || 320));
-  const height = 180;
+  // Height follows the width so wide screens are not a flat strip.
+  const height = Math.min(280, Math.max(180, Math.round(width * 0.3)));
   const m = { top: 14, right: 14, bottom: 26, left: 40 };
   const w = width - m.left - m.right;
   const h = height - m.top - m.bottom;
@@ -64,6 +65,16 @@ export function drawTrend(host, points, opts) {
   // X labels: start and end of the range
   for (const [iso, anchor] of [[opts.from, 'start'], [opts.to, 'end']]) {
     const label = el('text', { x: anchor === 'start' ? m.left : width - m.right, y: height - 6, class: 'trend-axis', 'text-anchor': anchor });
+    label.textContent = opts.fmtShort(iso);
+    svg.append(label);
+  }
+  // Middle date ticks, evenly spaced in time, as many as the width allows
+  const mid = width >= 480 ? 3 : width >= 300 ? 1 : 0;
+  for (let i = 1; i <= mid; i++) {
+    const iso = new Date(t0 + ((t1 - t0) * i) / (mid + 1)).toISOString().slice(0, 10);
+    const tx = m.left + (i / (mid + 1)) * w;
+    svg.append(el('line', { x1: tx, x2: tx, y1: m.top + h, y2: m.top + h + 4, class: 'trend-grid' }));
+    const label = el('text', { x: tx, y: height - 6, class: 'trend-axis', 'text-anchor': 'middle' });
     label.textContent = opts.fmtShort(iso);
     svg.append(label);
   }
