@@ -509,6 +509,34 @@ Object.assign(STRINGS.en, {
   homeLink: 'Home',
 });
 
+// French bonus explanation and first-language choice
+Object.assign(STRINGS.zh, {
+  langAutoHint: '在 IRCC 档案里，第一官方语言由你自己选。两门都考了的话，本站会把两种选法都算一遍，显示总分更高的那种，并在得分明细里标出第一官方语言用的是哪门。',
+  cecLangHint: 'CEC 的语言门槛用英语或法语任一门达标即可：工作经验是 TEER 0 或 1 的，四项都要 CLB / NCLC 7；TEER 2 或 3 的，四项都要 5。',
+  langEn: '英语',
+  langFr: '法语',
+  langUsed: '（{lang}）',
+  frenchRule: '法语四项都达到 NCLC 7 加 25 分；如果英语四项也都达到 CLB 5，加 50 分。法语作第一或第二官方语言都可以拿，这项分已算进总分。',
+  french50: '你拿到 50 分：法语四项都达到 NCLC 7，英语四项都在 CLB 5 以上。',
+  french25None: '你拿到 25 分：法语四项都达到 NCLC 7，没有填英语成绩。英语四项都到 CLB 5 可以拿 50 分。',
+  french25Low: '你拿到 25 分：法语四项都达到 NCLC 7，但英语有一项在 CLB 4 及以下。英语四项都到 CLB 5 可以拿 50 分。',
+  french0None: '你现在是 0 分：没有填法语成绩。',
+  french0Low: '你现在是 0 分：法语有一项低于 NCLC 7。',
+});
+Object.assign(STRINGS.en, {
+  langAutoHint: 'In your IRCC profile you choose your first official language yourself. If you took both, this site scores both choices, shows the higher total, and marks which language is used as first in the breakdown.',
+  cecLangHint: 'For CEC, either English or French can meet the language minimum: CLB / NCLC 7 in all four abilities if your work experience is TEER 0 or 1, and 5 if it is TEER 2 or 3.',
+  langEn: 'English',
+  langFr: 'French',
+  langUsed: ' ({lang})',
+  frenchRule: 'NCLC 7 or higher in all four French abilities adds 25 points, or 50 points if all four English abilities are also CLB 5 or higher. It counts whether French is your first or second official language, and it is already in your total.',
+  french50: 'You get 50: French is NCLC 7+ in all four abilities and English is CLB 5+ in all four.',
+  french25None: 'You get 25: French is NCLC 7+ in all four abilities and no English result is entered. CLB 5 in all four English abilities would give 50.',
+  french25Low: 'You get 25: French is NCLC 7+ in all four abilities, but one English ability is CLB 4 or lower. CLB 5 in all four English abilities would give 50.',
+  french0None: 'You get 0: no French result entered.',
+  french0Low: 'You get 0: at least one French ability is below NCLC 7.',
+});
+
 let lang = 'zh';
 export function setLang(l) { lang = STRINGS[l] ? l : 'zh'; }
 export function getLang() { return lang; }
