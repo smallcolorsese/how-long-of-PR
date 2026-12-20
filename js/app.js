@@ -635,6 +635,8 @@ function updateResults(key) {
   lastLevels[key] = level;
 
   $('#resultPanel').innerHTML = html;
+  $('#resultPanel').classList.toggle('owp', key === 'owp');
+  $('#sheetBody').classList.toggle('owp', key === 'owp');
   fillOpenTrends($('#resultPanel'));
   if ($('#sheet').open) { $('#sheetBody').innerHTML = html; fillOpenTrends($('#sheetBody')); }
   // The card is rebuilt on every change, so start it at the old level and let it move to the new one.
