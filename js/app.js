@@ -1,7 +1,8 @@
 import { t, setLang, getLang } from './i18n.js';
 import { scoreCRS, scoreOWP, parseNoc, EDU_LEVELS, OWP_EDU, OWP_REGIONS } from './scoring.js';
 import { OWP_DRAWS, SOURCES, DATA_UPDATED } from './data.js';
-import { EE_HISTORY } from './ee-history.js';
+import { EE_HISTORY, EE_HISTORY_LATEST } from './ee-history.js';
+import { DEFAULTS, sanitize } from './state.js';
 import { drawTrend } from './chart.js';
 
 /* ------------------------------------------------------------------ */
@@ -10,30 +11,10 @@ import { drawTrend } from './chart.js';
 
 const STORE = 'prroad.state.v1';
 
-const DEFAULTS = {
-  crs: {
-    hasSpouse: false, age: 29, education: 'bachelor',
-    hasEnglish: true, englishClb: [7, 7, 7, 7],
-    hasFrench: false, frenchClb: [3, 3, 3, 3],
-    canadianWorkYears: 0, highWageExp: 'none', jobOffer: 'none',
-    foreignWorkYears: 0, certificateOfQualification: false,
-    spouseEducation: 'bachelor', spouseLang: [3, 3, 3, 3], spouseWork: 0,
-    sibling: false, canadianEducation: 'none', pnp: false,
-  },
-  owp: {
-    physician: false, noc: '', teer: 1, category: 2, wage: 30, region: 'toronto',
-    monthsInPosition: 0, monthsInOntario: 0, earnings: 0, status: 'work',
-    education: 'bachelor', canadianCredentials: 0, englishClb: 7, frenchClb: 'none',
-  },
-};
-
 function load() {
   try {
     const raw = JSON.parse(localStorage.getItem(STORE) || '{}');
-    return {
-      crs: { ...DEFAULTS.crs, ...(raw.crs || {}) },
-      owp: { ...DEFAULTS.owp, ...(raw.owp || {}) },
-    };
+    return { crs: sanitize('crs', raw.crs), owp: sanitize('owp', raw.owp) };
   } catch {
     return structuredClone(DEFAULTS);
   }
@@ -94,9 +75,11 @@ function computeCrs(s) {
   return fr.total > en.total ? fr : en;
 }
 
+// Self-employed physicians (NOC 31100, 31101, 31102) are always TEER 1, category 3.
 function owpInput(s) {
   return {
     ...s,
+    ...(s.physician ? { teer: 1, category: 3 } : {}),
     englishClb: s.englishClb === 'none' ? null : Number(s.englishClb),
     frenchClb: s.frenchClb === 'none' ? null : Number(s.frenchClb),
   };
@@ -156,9 +139,9 @@ const CALCS = {
       {
         title: 'secOffer', fields: [
           { id: 'physician', type: 'switch', label: 'physician', hint: 'physicianHint' },
-          { id: 'noc', type: 'noc', label: 'noc', hint: 'nocHint' },
-          { id: 'teer', type: 'select', label: 'teer', options: () => [0, 1, 2, 3, 4, 5].map((v) => ({ v, label: `TEER ${v}` })), num: true },
-          { id: 'category', type: 'select', label: 'category', options: () => [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((v) => ({ v, label: t('cat' + v) })), num: true },
+          { id: 'noc', type: 'noc', label: 'noc', hint: 'nocHint', visible: (s) => !s.physician },
+          { id: 'teer', type: 'select', label: 'teer', options: () => [0, 1, 2, 3, 4, 5].map((v) => ({ v, label: `TEER ${v}` })), num: true, visible: (s) => !s.physician },
+          { id: 'category', type: 'select', label: 'category', options: () => [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((v) => ({ v, label: t('cat' + v) })), num: true, visible: (s) => !s.physician },
           { id: 'wage', type: 'number', label: 'wage', unit: '$/h', min: 0, max: 500, step: 0.01, visible: (s) => !s.physician },
           { id: 'region', type: 'select', label: 'region', options: opts(OWP_REGIONS, 'reg_') },
         ],
@@ -226,8 +209,9 @@ function renderField(f, s) {
       return `<div class="row row-stack" data-row="${f.id}">${head}<div class="segmented" role="group">${buttons}</div></div>`;
     }
     case 'number':
-      return `<label class="row row-number" data-row="${f.id}">${head}
-        <span class="num-wrap"><input type="number" inputmode="decimal" ${attrs} value="${esc(v)}" min="${f.min}" max="${f.max}" step="${f.step || 1}">
+      return `<label class="row row-number" data-row="${f.id}"><div class="row-text"><div class="row-label">${esc(labelOf(f, s))}</div>${hint}
+        <div class="row-error" id="err-${f.id}" hidden>${esc(t('numRange').replace('{min}', fmt(f.min)).replace('{max}', fmt(f.max)))}</div></div>
+        <span class="num-wrap"><input type="number" inputmode="decimal" ${attrs} value="${esc(v)}" min="${f.min}" max="${f.max}" step="${f.step || 1}" aria-describedby="err-${f.id}">
         <span class="unit">${esc(t(f.unit))}</span></span></label>`;
     case 'noc':
       return `<label class="row row-number" data-row="${f.id}">${head}
@@ -295,6 +279,32 @@ function compareChip(score, cutoff) {
     ? `<span class="chip ok">${esc(t('above'))} ${fmt(diff)}</span>`
     : `<span class="chip no">${esc(t('below'))} ${fmt(-diff)}</span>`;
 }
+const mutedChip = (key) => `<span class="chip muted">${esc(t(key))}</span>`;
+
+// EE draws open to everyone in the pool (or to every nominee); all others need the category's own criteria.
+const EE_OPEN_TYPES = new Set(['cec', 'pnp', 'fsw', 'general']);
+
+function eeChip(type, s, result) {
+  const cutoff = EE_LATEST_BY_TYPE[type].crs;
+  if (type === 'pnp') return compareChip(s.pnp ? result.total : result.totalWithPnp, cutoff);
+  if (EE_OPEN_TYPES.has(type)) return compareChip(result.total, cutoff);
+  if (type === 'french') {
+    const ok = s.hasFrench && Math.min(...s.frenchClb.map(Number)) >= 7;
+    return ok ? compareChip(result.total, cutoff) : mutedChip('notEligible');
+  }
+  return compareChip(result.total, cutoff) + mutedChip('needsCategory');
+}
+
+// Healthcare OWP draws listed category-3 NOCs plus 41301 and 44101.
+function owpChip(d, s, result) {
+  const teer = s.physician ? 1 : Number(s.teer);
+  const category = s.physician ? 3 : Number(s.category);
+  const teerOk = d.teer === '0-3' ? teer <= 3 : teer >= 4;
+  const frOk = d.type !== 'francophone' || (s.frenchClb !== 'none' && Number(s.frenchClb) >= 6);
+  const healthOk = d.type !== 'healthcare' || category === 3 || ['41301', '44101'].includes(String(s.noc));
+  if (!teerOk || !frOk || !healthOk) return mutedChip('notEligible');
+  return compareChip(result.total, d.score);
+}
 
 /* ---------- Draw history (expandable rows with a trend chart) ---------- */
 
@@ -306,6 +316,11 @@ const drawRange = new Map();
 const EE_LATEST = Object.entries(EE_HISTORY)
   .map(([type, list]) => ({ type, ...list[list.length - 1] }))
   .sort((a, b) => b.date.localeCompare(a.date) || b.n - a.n);
+const EE_LATEST_BY_TYPE = Object.fromEntries(EE_LATEST.map((d) => [d.type, d]));
+
+// Charts and "data updated" run to the newest date we hold, so draws added by
+// scripts/update-ee-history.mjs show up even if DATA_UPDATED was not bumped.
+const DATA_TO = [DATA_UPDATED, EE_HISTORY_LATEST].sort().at(-1);
 
 function history(key) {
   const [src, type, teer] = key.split(':');
@@ -339,7 +354,7 @@ function fillTrend(panel) {
   const key = panel.dataset.trend;
   const days = drawRange.get(key) || 90;
   const all = history(key);
-  const to = DATA_UPDATED;
+  const to = DATA_TO;
   const from = addDays(to, -days);
   const pts = all.filter((p) => p.date >= from && p.date <= to);
   panel.textContent = '';
@@ -405,7 +420,7 @@ function fillTrend(panel) {
   }
   const src = document.createElement('p');
   src.className = 'muted small trend-src';
-  src.textContent = `${t(key.startsWith('ee') ? 'srcEeRounds' : 'srcOinpItas')} · ${t('dataUpdated')} ${fmtDate(DATA_UPDATED)}`;
+  src.textContent = `${t(key.startsWith('ee') ? 'srcEeRounds' : 'srcOinpItas')} · ${t('dataUpdated')} ${fmtDate(DATA_TO)}`;
   panel.append(src);
 }
 
@@ -418,18 +433,19 @@ function renderCrsExtras(result, s) {
     ? `<p class="muted">${esc(t('pnpAlready'))}</p>`
     : `<p>${esc(t('pnpProjectionText'))}</p><div class="big-num accent">${fmt(result.totalWithPnp)}</div>`;
   const draws = EE_LATEST.map((d) => drawItem(`ee:${d.type}`, t('draw_' + d.type), { date: d.date, size: d.size, value: d.crs },
-    compareChip(d.type === 'pnp' && !s.pnp ? result.totalWithPnp : result.total, d.crs))).join('');
+    eeChip(d.type, s, result))).join('');
   return `
     <h3 class="sub-title">${esc(t('pnpProjection'))}</h3>
     <div class="card pad">${pnpCard}<p class="muted small">${esc(t('owpNotEe'))}</p></div>
     <h3 class="sub-title">${esc(t('eeDraws'))}</h3>
     <p class="muted small note">${esc(t('tapForTrend'))}</p>
-    <div class="card list">${draws}</div>`;
+    <div class="card list">${draws}</div>
+    <p class="muted small note">${esc(t('categoryDrawNote'))}${s.hasFrench && Math.min(...s.frenchClb.map(Number)) >= 7 ? '' : ' ' + esc(t('frenchNotEligible'))}</p>`;
 }
 
-function renderOwpExtras(result) {
+function renderOwpExtras(result, s) {
   const draws = OWP_DRAWS.map((d) => drawItem(`owp:${d.type}:${d.teer}`, `${t('draw_' + d.type)} · TEER ${d.teer}`,
-    { date: d.date, size: d.size, value: d.score }, compareChip(result.total, d.score))).join('');
+    { date: d.date, size: d.size, value: d.score }, owpChip(d, s, result))).join('');
   return `
     <h3 class="sub-title">${esc(t('owpDraws'))}</h3>
     <p class="muted small note">${esc(t('tapForTrend'))} ${esc(t('owpHistoryNote'))}</p>
@@ -468,7 +484,7 @@ function footerHtml() {
       <p>${esc(t('disclaimer'))}</p>
       <p class="sources-title">${esc(t('sources'))}</p>
       <ul>${SOURCES.map((src) => `<li><a href="${src.url}" target="_blank" rel="noopener">${esc(t(src.key))}</a></li>`).join('')}</ul>
-      <p>${esc(t('dataUpdated'))} ${esc(fmtDate(DATA_UPDATED))}</p>
+      <p>${esc(t('dataUpdated'))} ${esc(fmtDate(DATA_TO))}</p>
     </footer>`;
 }
 
@@ -583,8 +599,14 @@ function bindEvents() {
     if (key === 'home') return;
     const el = e.target;
     if (el.matches('input[type="number"][data-field]')) {
-      const n = el.value === '' ? 0 : Number(el.value);
-      onFieldChange(key, el.dataset.field, Number.isFinite(n) ? n : 0);
+      // Out-of-range or empty input is flagged and not applied; the score keeps the last valid value.
+      const n = Number(el.value);
+      const valid = el.value !== '' && Number.isFinite(n) && n >= Number(el.min) && n <= Number(el.max);
+      el.classList.toggle('invalid', !valid);
+      el.setAttribute('aria-invalid', String(!valid));
+      const err = document.getElementById(`err-${el.dataset.field}`);
+      if (err) err.hidden = valid;
+      if (valid) onFieldChange(key, el.dataset.field, n);
     } else if (el.matches('input[type="text"][data-field]')) {
       el.value = el.value.replace(/\D/g, '').slice(0, 5);
       onFieldChange(key, el.dataset.field, el.value);
@@ -683,11 +705,16 @@ function updateChrome() {
   document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
   document.title = `${t('appName')} · ${key === 'home' ? t('appTagline') : t(CALCS[key].titleKey)}`;
   $('#langGlyph').textContent = lang === 'zh' ? 'EN' : '中';
-  $('#langBtn').setAttribute('aria-label', t('language'));
+  $('#langBtn').setAttribute('aria-label', t('languageSwitch'));
   const theme = document.documentElement.dataset.theme || 'auto';
   const themeLabel = { auto: 'themeAuto', light: 'themeLight', dark: 'themeDark' }[theme];
   $('#themeBtn').setAttribute('aria-label', `${t('theme')}: ${t(themeLabel)}`);
   $('#themeBtn').title = `${t('theme')}: ${t(themeLabel)}`;
+  // Browser UI colour follows a manually chosen theme too, not only the system one.
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
+    const dark = theme === 'auto' ? m.media.includes('dark') : theme === 'dark';
+    m.content = dark ? '#000000' : '#f4f4f6';
+  });
   $('#backBtn').hidden = key === 'home';
   $('#backBtn').setAttribute('aria-label', t('back'));
   $('#toolbarTitle').textContent = key === 'home' ? t('appName') : t(CALCS[key].titleKey);
