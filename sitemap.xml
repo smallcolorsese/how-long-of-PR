@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://howlongpr.site/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://howlongpr.site/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://howlongpr.site/en/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://howlongpr.site/"/>
+  </url>
+  <url>
+    <loc>https://howlongpr.site/en/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://howlongpr.site/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://howlongpr.site/en/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://howlongpr.site/"/>
+  </url>
+  <url>
+    <loc>https://howlongpr.site/crs/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://howlongpr.site/crs/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://howlongpr.site/en/crs/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://howlongpr.site/crs/"/>
+  </url>
+  <url>
+    <loc>https://howlongpr.site/en/crs/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://howlongpr.site/crs/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://howlongpr.site/en/crs/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://howlongpr.site/crs/"/>
+  </url>
+  <url>
+    <loc>https://howlongpr.site/oinp/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://howlongpr.site/oinp/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://howlongpr.site/en/oinp/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://howlongpr.site/oinp/"/>
+  </url>
+  <url>
+    <loc>https://howlongpr.site/en/oinp/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://howlongpr.site/oinp/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://howlongpr.site/en/oinp/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://howlongpr.site/oinp/"/>
+  </url>
+</urlset>

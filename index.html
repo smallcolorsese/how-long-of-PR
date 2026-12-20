@@ -1,10 +1,29 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-root="./">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>PR 之路 · 安大略移民打分</title>
-  <meta name="description" content="按 2026 年现行政策计算 Express Entry CRS 分数和安省 OINP Ontario Workforce Priority 分数。">
+  <!-- seo:start · written by scripts/build-pages.mjs from js/seo.js, do not edit by hand -->
+  <title>PR 之路 · 安大略移民打分计算器（CRS + OINP）</title>
+  <meta name="description" content="按 2026 年现行政策，免费计算 Express Entry CRS 分数和安省提名 OINP（Ontario Workforce Priority）分数，并对比最新抽签分数线。">
+  <link rel="canonical" href="https://howlongpr.site/">
+  <link rel="alternate" hreflang="zh-Hans" href="https://howlongpr.site/">
+  <link rel="alternate" hreflang="en" href="https://howlongpr.site/en/">
+  <link rel="alternate" hreflang="x-default" href="https://howlongpr.site/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="PR 之路">
+  <meta property="og:title" content="PR 之路 · 安大略移民打分计算器（CRS + OINP）">
+  <meta property="og:description" content="按 2026 年现行政策，免费计算 Express Entry CRS 分数和安省提名 OINP（Ontario Workforce Priority）分数，并对比最新抽签分数线。">
+  <meta property="og:url" content="https://howlongpr.site/">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:locale:alternate" content="en_CA">
+  <meta property="og:image" content="https://howlongpr.site/og/zh.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="PR 之路 · 安大略移民打分计算器">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://howlongpr.site/#website","name":"PR 之路","alternateName":"Road to PR","url":"https://howlongpr.site/","inLanguage":"zh-CN"}]}</script>
+  <!-- seo:end -->
   <meta name="theme-color" content="#eaf3f4" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0d2a36" media="(prefers-color-scheme: dark)">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3E%3Ccircle cx='15' cy='15' r='15' fill='%230F4C63'/%3E%3Cpath d='M2 17c3-2 6-2 9 0s6 2 9 0 6-2 9 0v1a14 14 0 0 1-27 0z' fill='%235FA8C0'/%3E%3Ccircle cx='15' cy='10.5' r='3.5' fill='%23F2B705'/%3E%3C/svg%3E">
@@ -43,6 +62,7 @@
   <link rel="modulepreload" href="js/chart.js">
   <link rel="modulepreload" href="js/gauge.js">
   <link rel="modulepreload" href="js/motion.js">
+  <link rel="modulepreload" href="js/seo.js">
 </head>
 <body>
   <header class="toolbar" id="toolbar">
@@ -63,6 +83,16 @@
       </button>
     </div>
   </header>
+  <!-- static:start · written by scripts/build-pages.mjs from js/seo.js, do not edit by hand -->
+  <noscript>
+    <div class="noscript">
+      <h1>安大略移民打分计算器</h1>
+      <p>按 2026 年现行政策，免费计算 Express Entry CRS 分数和安省提名 OINP（Ontario Workforce Priority）分数，并对比最新抽签分数线。</p>
+      <p>计算器需要开启 JavaScript。</p>
+      <p><a href="crs/">Express Entry CRS 分数计算器</a> · <a href="oinp/">安省提名 OINP 打分计算器</a> · <a href="en/" hreflang="en" lang="en">English version</a></p>
+    </div>
+  </noscript>
+  <!-- static:end -->
   <main id="app"></main>
   <aside class="scorebar" id="scorebar" hidden>
     <svg class="scorebar-wave" viewBox="0 0 800 40" preserveAspectRatio="none" aria-hidden="true">

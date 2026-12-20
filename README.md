@@ -32,6 +32,22 @@ node --test tests/*.test.mjs
 
 推送到 `main` 后，GitHub Actions 会自动部署到 GitHub Pages（需要在仓库 Settings → Pages 里把 Source 设为 “GitHub Actions”）。Vercel 项目也连着这个仓库，会同时部署到 howlongpr.site。
 
+## 搜索引擎收录
+
+每个页面都有自己的网址，搜索引擎可以分别收录：
+
+| 页面 | 中文 | 英文 |
+| --- | --- | --- |
+| 首页 | `/` | `/en/` |
+| CRS 计算器 | `/crs/` | `/en/crs/` |
+| OINP 计算器 | `/oinp/` | `/en/oinp/` |
+
+- 各页的标题、描述、canonical（统一指向 `https://howlongpr.site/`）、hreflang、Open Graph 和结构化数据写在 `js/seo.js`。
+- `crs/`、`oinp/`、`en/` 下的页面、`sitemap.xml`、`robots.txt` 和 `index.html` 里 `seo:start` 到 `seo:end` 之间的标签都由脚本生成。改了 `index.html` 或 `js/seo.js` 之后运行 `node scripts/build-pages.mjs`；测试和 CI 会检查生成的文件是不是最新的。
+- 站内切换页面用真实网址（`history.pushState`），旧的 `#/crs`、`#/oinp` 链接仍然能打开，并会换成新网址。`/en/` 开头的网址总是英文；其他网址按用户上次选的语言，没选过就是中文。
+- 分享预览图在 `og/`，用 `node scripts/make-og-images.mjs` 重新生成（需要 Playwright 和中文字体）。
+- `vercel.json` 让 `/crs` 这类不带斜杠的网址 308 跳转到 `/crs/`。
+
 ## 访问统计
 
 `index.html` 里加载了 Vercel Web Analytics 的纯 HTML 脚本（`/_vercel/insights/script.js`）。这个路径只在 Vercel 部署上存在，所以脚本在 `*.github.io`、`localhost` 上不会加载，统计只来自 Vercel 上的访问。需要在 Vercel 项目的 Analytics 页面里启用 Web Analytics，启用后重新部署一次才生效。

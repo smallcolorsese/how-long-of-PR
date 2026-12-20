@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en" data-root="../../">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- seo:start · written by scripts/build-pages.mjs from js/seo.js, do not edit by hand -->
+  <title>OINP points calculator (Ontario Workforce Priority) · Road to PR</title>
+  <meta name="description" content="Score your Expression of Interest for the Ontario Workforce Priority stream of the OINP under the 2026 rules (out of 132), and see recent OWP draw cut-offs.">
+  <link rel="canonical" href="https://howlongpr.site/en/oinp/">
+  <link rel="alternate" hreflang="zh-Hans" href="https://howlongpr.site/oinp/">
+  <link rel="alternate" hreflang="en" href="https://howlongpr.site/en/oinp/">
+  <link rel="alternate" hreflang="x-default" href="https://howlongpr.site/oinp/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Road to PR">
+  <meta property="og:title" content="OINP points calculator (Ontario Workforce Priority) · Road to PR">
+  <meta property="og:description" content="Score your Expression of Interest for the Ontario Workforce Priority stream of the OINP under the 2026 rules (out of 132), and see recent OWP draw cut-offs.">
+  <meta property="og:url" content="https://howlongpr.site/en/oinp/">
+  <meta property="og:locale" content="en_CA">
+  <meta property="og:locale:alternate" content="zh_CN">
+  <meta property="og:image" content="https://howlongpr.site/og/en.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Road to PR · Ontario immigration points calculator">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://howlongpr.site/#website","name":"Road to PR","alternateName":"PR 之路","url":"https://howlongpr.site/en/","inLanguage":"en"},{"@type":"WebApplication","name":"OINP points calculator","url":"https://howlongpr.site/en/oinp/","description":"Score your Expression of Interest for the Ontario Workforce Priority stream of the OINP under the 2026 rules (out of 132), and see recent OWP draw cut-offs.","inLanguage":"en","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","browserRequirements":"Requires JavaScript","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"CAD"},"isPartOf":{"@id":"https://howlongpr.site/#website"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://howlongpr.site/en/"},{"@type":"ListItem","position":2,"name":"OINP points calculator","item":"https://howlongpr.site/en/oinp/"}]}]}</script>
+  <!-- seo:end -->
+  <meta name="theme-color" content="#eaf3f4" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d2a36" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3E%3Ccircle cx='15' cy='15' r='15' fill='%230F4C63'/%3E%3Cpath d='M2 17c3-2 6-2 9 0s6 2 9 0 6-2 9 0v1a14 14 0 0 1-27 0z' fill='%235FA8C0'/%3E%3Ccircle cx='15' cy='10.5' r='3.5' fill='%23F2B705'/%3E%3C/svg%3E">
+  <link rel="preload" href="../../fonts/nunito-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../../css/style.css">
+  <script>
+    // Apply the saved theme before first paint.
+    (function () {
+      try {
+        var t = localStorage.getItem('prroad.theme');
+        if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    })();
+  </script>
+  <script>
+    // Vercel Web Analytics (plain-HTML setup: https://vercel.com/docs/analytics/quickstart).
+    // /_vercel/insights/ only exists on Vercel deployments, so skip the script on
+    // GitHub Pages and local servers instead of requesting a missing file.
+    (function () {
+      var h = location.hostname;
+      if (!h || h === 'localhost' || h === '127.0.0.1' || /\.github\.io$/.test(h)) return;
+      window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+      var s = document.createElement('script');
+      s.defer = true;
+      s.src = '/_vercel/insights/script.js';
+      document.head.appendChild(s);
+    })();
+  </script>
+  <script type="module" src="../../js/app.js"></script>
+  <!-- Fetch every module at once instead of waiting for app.js to name them. -->
+  <link rel="modulepreload" href="../../js/i18n.js">
+  <link rel="modulepreload" href="../../js/scoring.js">
+  <link rel="modulepreload" href="../../js/data.js">
+  <link rel="modulepreload" href="../../js/ee-history.js">
+  <link rel="modulepreload" href="../../js/state.js">
+  <link rel="modulepreload" href="../../js/chart.js">
+  <link rel="modulepreload" href="../../js/gauge.js">
+  <link rel="modulepreload" href="../../js/motion.js">
+  <link rel="modulepreload" href="../../js/seo.js">
+</head>
+<body>
+  <header class="toolbar" id="toolbar">
+    <button class="icon-btn" id="backBtn" hidden aria-label="返回">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 4.5 8 12l7.5 7.5" /></svg>
+    </button>
+    <a class="brand" id="brand" href="#/">
+      <svg viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="15" class="logo-sea"/><path d="M2 17c3-2 6-2 9 0s6 2 9 0 6-2 9 0v1a14 14 0 0 1-27 0z" class="logo-wave"/><circle cx="15" cy="10.5" r="3.5" class="logo-sun"/></svg>
+      <span id="brandName"></span>
+    </a>
+    <div class="toolbar-title" id="toolbarTitle"></div>
+    <div class="toolbar-actions">
+      <button class="icon-btn" id="langBtn" aria-label="Language">
+        <span class="lang-glyph" id="langGlyph">EN</span>
+      </button>
+      <button class="icon-btn" id="themeBtn" aria-label="Theme">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 1 0 16z" class="fill" /></svg>
+      </button>
+    </div>
+  </header>
+  <!-- static:start · written by scripts/build-pages.mjs from js/seo.js, do not edit by hand -->
+  <noscript>
+    <div class="noscript">
+      <h1>OINP points calculator</h1>
+      <p>Score your Expression of Interest for the Ontario Workforce Priority stream of the OINP under the 2026 rules (out of 132), and see recent OWP draw cut-offs.</p>
+      <p>The calculator needs JavaScript.</p>
+      <p><a href="../../en/">Ontario immigration points calculator</a> · <a href="../../en/crs/">Express Entry CRS score calculator</a> · <a href="../../oinp/" hreflang="zh-Hans" lang="zh-CN">中文版</a></p>
+    </div>
+  </noscript>
+  <!-- static:end -->
+  <main id="app"></main>
+  <aside class="scorebar" id="scorebar" hidden>
+    <svg class="scorebar-wave" viewBox="0 0 800 40" preserveAspectRatio="none" aria-hidden="true">
+      <path class="sw-back" d="M0 20 C100 8 100 8 200 20 S300 32 400 20 C500 8 500 8 600 20 S700 32 800 20 V40 H0z"/>
+      <path class="sw-front" d="M0 26 C100 17 100 17 200 26 S300 35 400 26 C500 17 500 17 600 26 S700 35 800 26 V40 H0z"/>
+    </svg>
+    <div class="scorebar-inner">
+      <div>
+        <div class="scorebar-label" id="scorebarLabel"></div>
+        <div class="scorebar-value"><span id="scorebarValue">0</span><small id="scorebarMax"></small></div>
+        <div class="scorebar-gap" id="scorebarGap" hidden></div>
+      </div>
+      <button class="pill-btn" id="detailsBtn"></button>
+    </div>
+  </aside>
+  <dialog class="sheet" id="sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <h2 id="sheetTitle"></h2>
+      <button class="text-btn" id="sheetClose"></button>
+    </div>
+    <div class="sheet-body" id="sheetBody"></div>
+  </dialog>
+</body>
+</html>
