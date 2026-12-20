@@ -124,7 +124,7 @@ body {
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
-  padding-bottom: calc(150px + env(safe-area-inset-bottom));
+  padding-bottom: calc(200px + env(safe-area-inset-bottom));
 }
 a { color: var(--accent); text-decoration: none; font-weight: 700; }
 button { font: inherit; color: inherit; }
@@ -530,12 +530,40 @@ button { font: inherit; color: inherit; }
 .chip.muted { background: var(--track); color: var(--text); font-weight: 700; }
 
 /* ---------- Results ---------- */
+/* A tank of water: the level follows the score, the dashed line is the cut-off. */
+.tank { --tank-sky: var(--water-bottom); --tank-water: var(--water-top); }
+.tank-owp { --tank-sky: #164a3c; --tank-water: #1f6b54; --water-text-2: #d3efe4; }
 .result-hero {
   text-align: left;
   position: relative; overflow: hidden;
-  background: var(--water-bottom);
+  background: var(--tank-sky);
   color: var(--water-text);
+  min-height: 240px;
+  padding: 20px 22px;
+  display: flex; flex-direction: column; justify-content: flex-end;
 }
+.tank-water {
+  position: absolute; inset: 0;
+  background: var(--tank-water);
+  transform: translateY(calc((1 - var(--level, .5)) * 100%));
+  transition: transform .8s var(--ease-out);
+}
+.tank-wave {
+  position: absolute; left: 0; top: -13px;
+  width: 200%; height: 14px;
+  fill: var(--tank-water);
+  animation: drift-half 8s linear infinite;
+}
+.tank-line {
+  position: absolute; left: 0; right: 0;
+  border-top: 2px dashed rgba(255, 255, 255, 0.75);
+}
+.tank-line span {
+  position: absolute; right: 16px; top: -24px;
+  font-size: 13px; font-weight: 800; color: var(--water-text-2);
+}
+.tank-text { position: relative; }
+.tank-gap { font-size: 14px; font-weight: 700; color: var(--water-text-2); margin-top: 2px; }
 .result-hero .muted { color: var(--water-text-2); }
 .big-num { font-size: 56px; font-weight: 900; letter-spacing: -0.01em; line-height: 1.1; color: var(--deep); }
 .result-hero .big-num { color: var(--water-text); }
@@ -558,6 +586,7 @@ button { font: inherit; color: inherit; }
 
 /* ---------- Bottom score bar: a band of water ---------- */
 .scorebar {
+  --tank-sky: var(--water-bottom); --tank-water: var(--water-top);
   position: fixed;
   left: 0; right: 0; bottom: 0;
   z-index: 30;
@@ -570,16 +599,19 @@ button { font: inherit; color: inherit; }
   margin-bottom: -1px;
   animation: drift-half 9s linear infinite;
 }
-.sw-back { fill: var(--water-top); opacity: .55; }
-.sw-front { fill: var(--water-bottom); }
+.sw-back { fill: var(--tank-water); opacity: .5; }
+.sw-front { fill: var(--tank-water); }
 @keyframes drift-half { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 .scorebar.swell .scorebar-wave { animation: drift-half 9s linear infinite, swell .7s var(--ease-out); }
 @keyframes swell { 0% { transform: translateY(0); } 35% { transform: translateY(-8px) scaleY(1.25); } 100% { transform: translateY(0); } }
+.scorebar.tank-owp { --tank-sky: #164a3c; --tank-water: #1f6b54; --water-text-2: #d3efe4; }
 .scorebar-inner {
-  background: var(--water-bottom);
+  background: linear-gradient(var(--tank-water), var(--tank-sky));
   display: flex; align-items: flex-end; justify-content: space-between;
   gap: 12px;
-  padding: 4px 20px calc(18px + env(safe-area-inset-bottom));
+  /* The higher the score, the taller the band of water. */
+  padding: calc(4px + var(--level, .5) * 56px) 20px calc(18px + env(safe-area-inset-bottom));
+  transition: padding-top .8s var(--ease-out);
 }
 .scorebar-label { font-size: 13px; color: var(--water-text-2); font-weight: 700; }
 .scorebar-value { font-size: 52px; font-weight: 900; line-height: 1; }

@@ -457,14 +457,41 @@ function renderOwpExtras(result, s) {
     <p class="muted small note">${esc(t('owpDrawNote'))}</p>`;
 }
 
+// The cut-off each calculator's water level is measured against.
+function refCut(key) {
+  return key === 'crs'
+    ? (EE_LATEST_BY_TYPE.cec && { name: 'CEC', cut: EE_LATEST_BY_TYPE.cec.crs })
+    : { name: `OWP ${t('draw_general')}`, cut: OWP_DRAWS.find((d) => d.type === 'general').score };
+}
+// Water level as a share of the tank: the cut-off sits at 85%, so passing it overflows the line.
+const LINE_LEVEL = 0.85;
+function waterLevel(score, ref) {
+  if (!ref) return 0.5;
+  return 0.1 + (LINE_LEVEL - 0.1) * Math.min(Math.max(score, 0) / ref.cut, 1.07);
+}
+function gapText(score, ref) {
+  const diff = score - ref.cut;
+  return t(diff >= 0 ? 'aboveTo' : 'gapTo').replace('{name}', ref.name).replace('{cut}', fmt(ref.cut)).replace('{n}', fmt(Math.abs(diff)));
+}
+const WAVE_PATH = 'M0 9 C50 3 50 3 100 9 S150 15 200 9 C250 3 250 3 300 9 S350 15 400 9 C450 3 450 3 500 9 S550 15 600 9 C650 3 650 3 700 9 S750 15 800 9 V16 H0z';
+
 function renderResult(def, s) {
   const result = def.compute(s);
+  const key = def === CALCS.crs ? 'crs' : 'owp';
+  const ref = refCut(key);
   return {
     result,
     html: `
-      <div class="card pad result-hero">
-        <div class="muted">${esc(t('yourScore'))}</div>
-        <div class="big-num">${fmt(result.total)}<small> / ${fmt(def.max)}</small></div>
+      <div class="card result-hero tank tank-${key}" style="--level:${waterLevel(result.total, ref).toFixed(3)}">
+        <div class="tank-water" aria-hidden="true">
+          <svg class="tank-wave" viewBox="0 0 800 16" preserveAspectRatio="none"><path d="${WAVE_PATH}"/></svg>
+        </div>
+        ${ref ? `<div class="tank-line" style="bottom:${LINE_LEVEL * 100}%" aria-hidden="true"><span>${esc(ref.name)} ${fmt(ref.cut)}</span></div>` : ''}
+        <div class="tank-text">
+          <div class="muted">${esc(t('yourScore'))}</div>
+          <div class="big-num"><span class="result-total">${fmt(result.total)}</span><small> / ${fmt(def.max)}</small></div>
+          ${ref ? `<div class="tank-gap">${esc(gapText(result.total, ref))}</div>` : ''}
+        </div>
       </div>
       <h3 class="sub-title">${esc(t('breakdown'))}</h3>
       ${renderBreakdown(result)}
@@ -599,30 +626,44 @@ function renderCalc(key) {
 function updateResults(key) {
   const def = CALCS[key];
   const { result, html } = renderResult(def, state[key]);
+  const ref = refCut(key);
+  const level = waterLevel(result.total, ref);
+  const prev = lastTotals[key] ?? result.total;
+  // First paint of a calculator: the water rises from the bottom once.
+  const prevLevel = lastLevels[key] ?? 0.04;
+  lastTotals[key] = result.total;
+  lastLevels[key] = level;
+
   $('#resultPanel').innerHTML = html;
   fillOpenTrends($('#resultPanel'));
   if ($('#sheet').open) { $('#sheetBody').innerHTML = html; fillOpenTrends($('#sheetBody')); }
-  const prev = lastTotals[key] ?? result.total;
-  lastTotals[key] = result.total;
-  countUp($('#scorebarValue'), prev, result.total, fmt, 600);
+  // The card is rebuilt on every change, so start it at the old level and let it move to the new one.
+  document.querySelectorAll('#resultPanel .tank, #sheetBody .tank').forEach((tank) => {
+    tank.style.setProperty('--level', prevLevel.toFixed(3));
+    countUp($('.result-total', tank), prev, result.total, fmt, 800);
+  });
+  const bar = $('#scorebar');
+  bar.classList.toggle('tank-owp', key === 'owp');
+  bar.style.setProperty('--level', prevLevel.toFixed(3));
+  void bar.offsetWidth;
+  requestAnimationFrame(() => {
+    document.querySelectorAll('#resultPanel .tank, #sheetBody .tank').forEach((tank) => tank.style.setProperty('--level', level.toFixed(3)));
+    bar.style.setProperty('--level', level.toFixed(3));
+  });
+
+  countUp($('#scorebarValue'), prev, result.total, fmt, 800);
   $('#scorebarMax').textContent = ` / ${fmt(def.max)}`;
-  const ref = key === 'crs'
-    ? (EE_LATEST_BY_TYPE.cec && { name: 'CEC', cut: EE_LATEST_BY_TYPE.cec.crs })
-    : { name: `OWP ${t('draw_general')}`, cut: OWP_DRAWS.find((d) => d.type === 'general').score };
   const gap = $('#scorebarGap');
-  if (ref) {
-    const diff = result.total - ref.cut;
-    gap.textContent = t(diff >= 0 ? 'aboveTo' : 'gapTo').replace('{name}', ref.name).replace('{cut}', fmt(ref.cut)).replace('{n}', fmt(Math.abs(diff)));
-  }
+  if (ref) gap.textContent = gapText(result.total, ref);
   gap.hidden = !ref;
   // A swell runs across the water whenever the score moves.
   if (prev !== result.total) {
-    const bar = $('#scorebar');
     bar.classList.remove('swell');
     void bar.offsetWidth;
     bar.classList.add('swell');
   }
 }
+const lastLevels = {};
 const lastTotals = {};
 
 /* ------------------------------------------------------------------ */
