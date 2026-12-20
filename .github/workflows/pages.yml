@@ -21,8 +21,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # Test the PR head directly; the synthetic merge ref can be missing right after a PR opens.
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          # Check out by branch name: this repository uses SHA-256 object IDs, which
+          # actions/checkout does not recognise as commit SHAs.
+          ref: ${{ github.head_ref || github.ref_name }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -37,6 +38,8 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
       - name: Collect site files
         run: |
           mkdir _site
