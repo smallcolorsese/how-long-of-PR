@@ -1,5 +1,7 @@
 # PR 之路 · 安大略移民打分
 
+**👉 在线使用 / Try it online：[howlongpr.site](https://howlongpr.site/)**
+
 按 2026 年现行政策计算两种分数的静态网站，“水位线”设计（分数是水面，抽签分数线刻在水位尺上），支持深色模式和中英双语（默认中文）。数字和拉丁文字用 Nunito 圆体，字体文件放在 `fonts/`，按 SIL Open Font License 1.1 授权（见 `fonts/OFL.txt`）。
 
 - **Express Entry CRS**：按 IRCC 2026-11-03 版打分标准，包含新的“劳动力市场融入”因子，以及省提名 +600 的联动估算。
