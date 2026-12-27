@@ -648,6 +648,7 @@ function renderHome() {
       <div class="card list">${homeRows}</div>
       <h2 class="group-title">${esc(t('policyNews'))}</h2>
       <div class="card list news">
+        <div class="news-row">${esc(t('news0'))}</div>
         <div class="news-row">${esc(t('news1'))}</div>
         <div class="news-row">${esc(t('news2'))}</div>
         <div class="news-row">${esc(t('news3'))}</div>
